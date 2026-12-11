@@ -1,0 +1,2814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wyrm — Citation Network Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+/* ── TOKENS ─────────────────────────────────────────────── */
+:root {
+  --bg:          #080b0e;
+  --bg2:         #0d1219;
+  --bg3:         #121a23;
+  --border:      #1c2730;
+  --text:        #d4cbbf;
+  --dim:         #6a7e8c;
+  --amber:       #c8872a;
+  --amber-hi:    #e8a840;
+  --btn-p-text:  #000000;
+  --teal:        #267a6e;
+  --teal-hi:     #38b09c;
+  --crimson:     #b83030;
+  --purple:      #7a4ab0;
+  --link-stroke: #2a3b49;
+  --root-stroke: #ffffff;
+  --bg-stats:    rgba(8,11,14,.88);
+  --bg-legend:   rgba(13,18,25,.88);
+  --bg-banner:   rgba(13,18,25,.94);
+  --shadow:      rgba(0,0,0,.85);
+  --font-d:      'Cormorant Garamond', Georgia, serif;
+  --font-m:      'JetBrains Mono', 'Courier New', monospace;
+}
+
+body.light {
+  --bg:          #f6f2ea;
+  --bg2:         #ede7db;
+  --bg3:         #e3dbcc;
+  --border:      #cfc5b3;
+  --text:        #1f2429;
+  --dim:         #5c6770;
+  --amber:       #a66012;
+  --amber-hi:    #8a4c08;
+  --btn-p-text:  #ffffff;
+  --teal:        #1b6b5f;
+  --teal-hi:     #14574d;
+  --crimson:     #a32424;
+  --purple:      #673a99;
+  --link-stroke: #b4aa98;
+  --root-stroke: #1f2429;
+  --bg-stats:    rgba(246,242,234,.90);
+  --bg-legend:   rgba(237,231,219,.92);
+  --bg-banner:   rgba(237,231,219,.96);
+  --shadow:      rgba(25,20,10,.22);
+}
+
+/* ── RESET ──────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--font-m);font-size:13px;transition:background .18s,color .18s}
+
+/* ── SCROLLBARS ─────────────────────────────────────────── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── HEADER ─────────────────────────────────────────────── */
+#hdr{
+  display:flex;align-items:center;gap:14px;
+  padding:10px 18px;
+  border-bottom:1px solid var(--border);
+  background:var(--bg2);
+  position:relative;z-index:20;
+  flex-shrink:0;
+}
+
+.logo{display:flex;align-items:center;gap:9px;text-decoration:none}
+.logo-name{
+  font-family:var(--font-d);font-size:26px;font-weight:600;
+  letter-spacing:.1em;color:var(--amber);line-height:1
+}
+.logo-sub{
+  font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);margin-top:1px
+}
+
+.searchbar{
+  flex:1;display:flex;gap:7px;max-width:520px
+}
+.searchbar input{
+  flex:1;
+  background:var(--bg3);border:1px solid var(--border);
+  color:var(--text);font-family:var(--font-m);font-size:13px;
+  padding:7px 11px;outline:none;
+  transition:border-color .18s
+}
+.searchbar input:focus{border-color:var(--amber)}
+.searchbar input::placeholder{color:var(--dim)}
+
+.btn{
+  background:transparent;border:1px solid var(--border);
+  color:var(--dim);font-family:var(--font-m);font-size:11px;
+  padding:6px 10px;cursor:pointer;letter-spacing:.06em;
+  text-transform:uppercase;transition:all .15s;white-space:nowrap
+}
+.btn:hover{border-color:var(--amber);color:var(--amber)}
+.btn:disabled{opacity:.35;pointer-events:none}
+.btn-p{background:var(--amber);border-color:var(--amber);color:var(--btn-p-text);font-weight:500}
+.btn-p:hover{background:var(--amber-hi);border-color:var(--amber-hi);color:var(--btn-p-text)}
+.btn.active{border-color:var(--amber-hi);color:var(--amber-hi);background:rgba(200,135,42,.14)}
+
+.hdr-right{display:flex;gap:5px;margin-left:auto}
+
+/* ── LAYOUT ────────────────────────────────────────────── */
+#app{display:flex;height:calc(100vh - 53px)}
+
+/* ── SIDEBAR ────────────────────────────────────────────── */
+#sidebar{
+  width:310px;min-width:310px;
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  background:var(--bg2);overflow:hidden
+}
+#sb-head{
+  padding:10px 14px;border-bottom:1px solid var(--border);
+  font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--dim);display:flex;align-items:center;justify-content:space-between;
+  gap:8px;flex-shrink:0
+}
+.sb-head-r{display:flex;align-items:center;gap:8px}
+#jstor-web{
+  display:none;color:var(--crimson);text-decoration:none;
+  border:1px solid var(--crimson);padding:1px 5px;
+  border-radius:2px;font-size:8.5px;letter-spacing:.06em
+}
+#jstor-web:hover{background:var(--crimson);color:#fff}
+#jstor-web.on{display:inline-block}
+#results{
+  flex:1;overflow-y:auto;padding:6px 0
+}
+
+.r-item{
+  padding:10px 14px;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  border-left:3px solid transparent;
+  transition:background .14s,border-color .14s;
+  position:relative;
+}
+.r-item:hover{background:var(--bg3);border-left-color:var(--amber)}
+.r-item.sel{background:var(--bg3);border-left-color:var(--amber)}
+
+.r-title{
+  font-family:var(--font-d);font-size:14px;
+  line-height:1.38;color:var(--text);margin-bottom:3px;
+}
+.r-meta{font-size:10.5px;color:var(--dim);line-height:1.5}
+.r-foot{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:6px;margin-top:6px
+}
+.r-badges{display:flex;gap:3px;flex-wrap:wrap}
+
+.badge{
+  font-size:8.5px;letter-spacing:.07em;text-transform:uppercase;
+  padding:1px 5px;border:1px solid;border-radius:2px
+}
+.badge.openalex       {border-color:var(--teal);    color:var(--teal-hi)}
+.badge.semanticscholar{border-color:#7040b0;         color:#a880e8}
+.badge.jstor          {border-color:#9e2a2b;         color:#e06d6e}
+.badge.arxiv          {border-color:#9a401a;         color:#e87050}
+.badge.crossref       {border-color:#405090;         color:#8098d8}
+.badge.hcommons       {border-color:#408850;         color:#70c888}
+.badge.europepmc      {border-color:#507888;         color:#88c0d8}
+
+body.light .badge.semanticscholar{border-color:#6838a8;color:#5a2d96}
+body.light .badge.jstor          {border-color:#9e2a2b;color:#8c1d1e}
+body.light .badge.arxiv          {border-color:#9a401a;color:#8c320c}
+body.light .badge.crossref       {border-color:#3a4b8c;color:#2c3b7a}
+body.light .badge.hcommons       {border-color:#327a42;color:#226331}
+body.light .badge.europepmc      {border-color:#366070;color:#244d5c}
+
+.r-acts{display:flex;gap:4px;flex-shrink:0}
+.r-btn{
+  background:var(--bg2);border:1px solid var(--border);
+  color:var(--dim);font-family:var(--font-m);font-size:9px;
+  padding:2px 6px;border-radius:2px;cursor:pointer;
+  text-transform:uppercase;letter-spacing:.05em;transition:all .14s
+}
+.r-btn.add{color:var(--amber);border-color:var(--amber)}
+.r-btn.add:hover{background:var(--amber);color:var(--btn-p-text);border-color:var(--amber)}
+.r-btn.new:hover{border-color:var(--crimson);color:var(--crimson)}
+
+.sb-placeholder{
+  padding:28px 14px;text-align:center;color:var(--dim)
+}
+.sb-placeholder p{
+  font-family:var(--font-d);font-size:14.5px;
+  font-style:italic;line-height:1.65;opacity:.75
+}
+
+/* ── MODALS ─────────────────────────────────────────────── */
+.modal{max-height:85vh;overflow-y:auto;
+  position:fixed;top:60px;right:20px;
+  background:var(--bg2);border:1px solid var(--amber);
+  padding:16px;display:none;z-index:100;
+  box-shadow:0 12px 36px var(--shadow);width:320px
+}
+.modal.open{display:block}
+#export-modal{width:470px;right:90px}
+#missing-modal,#zotero-modal{width:420px;max-width:calc(100vw - 40px)}
+.set-label{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--amber);margin-bottom:8px}
+.set-input{width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 9px;font-family:var(--font-m);font-size:12px;margin-bottom:10px;outline:none}
+.set-input:focus{border-color:var(--amber)}
+.set-hint{font-size:10px;color:var(--dim);line-height:1.45;margin-bottom:12px}
+.exp-scope{display:flex;gap:6px;margin-bottom:12px}
+.exp-scope .btn{flex:1;text-align:center;font-size:10px;padding:7px 8px}
+.exp-prev-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.exp-prev-tabs{display:flex;gap:4px}
+.exp-prev-tabs .btn{font-size:9px;padding:2px 7px}
+.exp-group{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
+.exp-preview{
+  background:var(--bg);border:1px solid var(--border);
+  padding:9px;font-size:10px;color:var(--dim);
+  max-height:175px;overflow:auto;white-space:pre-wrap;
+  line-height:1.45;margin-bottom:12px
+}
+
+/* ── GRAPH AREA ─────────────────────────────────────────── */
+#graph{flex:1;position:relative;overflow:hidden}
+#gsvg{width:100%;height:100%}
+
+/* ── MODE BANNER ────────────────────────────────────────── */
+#mode-banner{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  background:var(--bg-banner);border:1px solid var(--amber);
+  padding:6px 12px;font-size:11px;color:var(--amber-hi);
+  display:none;align-items:center;gap:10px;z-index:25;
+  box-shadow:0 4px 16px var(--shadow)
+}
+#mode-banner.on{display:flex}
+#mode-cancel{
+  background:none;border:none;color:var(--dim);cursor:pointer;
+  font-family:var(--font-m);font-size:11px;text-transform:uppercase
+}
+#mode-cancel:hover{color:var(--text)}
+
+/* ── EMPTY STATE ────────────────────────────────────────── */
+#empty{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  text-align:center;pointer-events:none;
+  transition:opacity .3s
+}
+.e-title{
+  font-family:var(--font-d);font-size:19px;font-style:italic;
+  color:var(--dim);margin-top:14px;opacity:.75
+}
+.e-sub{
+  font-size:10px;color:var(--dim);opacity:.5;
+  margin-top:7px;letter-spacing:.12em;text-transform:uppercase
+}
+
+/* ── LOADING ────────────────────────────────────────────── */
+#loading{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  display:none;flex-direction:column;align-items:center;gap:12px;
+  z-index:30
+}
+#loading.on{display:flex}
+.spin{width:46px;height:46px;animation:spin 1.6s linear infinite}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.ltxt{
+  font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--amber);animation:pulse 1.6s ease-in-out infinite
+}
+@keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+
+/* ── DETAIL PANEL ───────────────────────────────────────── */
+#detail{
+  position:absolute;right:0;top:0;bottom:0;width:350px;
+  background:var(--bg2);border-left:1px solid var(--border);
+  transform:translateX(100%);transition:transform .22s ease;
+  overflow-y:auto;z-index:10
+}
+#detail.open{transform:translateX(0)}
+#d-bar{
+  position:sticky;top:0;display:flex;
+  justify-content:space-between;align-items:center;
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  background:var(--bg2);z-index:1;
+  font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim)
+}
+#d-close{
+  background:none;border:none;color:var(--dim);
+  cursor:pointer;font-size:19px;line-height:1;padding:0 2px
+}
+#d-close:hover{color:var(--text)}
+#d-body{padding:14px}
+.d-title{
+  font-family:var(--font-d);font-size:17px;font-weight:600;
+  line-height:1.42;color:var(--text);margin-bottom:13px
+}
+.d-field{margin-bottom:10px}
+.d-lbl{
+  font-size:8.5px;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--amber);margin-bottom:3px
+}
+.d-val{font-size:12px;color:var(--text);line-height:1.5;word-break:break-word}
+.d-val a{color:var(--teal-hi);text-decoration:none}
+.d-val a:hover{text-decoration:underline}
+.d-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.d-tag{font-size:9.5px;padding:2px 6px;background:var(--bg3);border:1px solid var(--border);color:var(--dim)}
+.d-acts{margin-top:14px;display:flex;flex-direction:column;gap:7px}
+.d-acts-row{display:flex;gap:6px}
+.d-acts-row .btn{flex:1}
+
+/* ── STATS BAR ──────────────────────────────────────────── */
+#stats{
+  position:absolute;bottom:0;left:0;right:0;
+  display:flex;align-items:center;gap:18px;
+  padding:6px 14px;
+  background:var(--bg-stats);backdrop-filter:blur(4px);
+  border-top:1px solid var(--border);
+  font-size:10.5px;color:var(--dim);pointer-events:none
+}
+.sv{color:var(--amber)}
+#st-sel-wrap{display:none;align-items:center;gap:8px;pointer-events:auto}
+#st-sel-wrap.on{display:flex}
+#st-clr{
+  background:none;border:1px solid var(--border);color:var(--dim);
+  font-family:var(--font-m);font-size:9.5px;padding:1px 6px;
+  cursor:pointer;text-transform:uppercase
+}
+#st-clr:hover{border-color:var(--amber);color:var(--amber)}
+.st-hint{margin-left:auto;font-size:9.5px;opacity:.65}
+
+/* ── ZOOM CONTROLS ──────────────────────────────────────── */
+#zctrl{
+  position:absolute;bottom:36px;right:14px;
+  display:flex;flex-direction:column;gap:3px;z-index:10
+}
+.zbtn{
+  width:30px;height:30px;background:var(--bg2);
+  border:1px solid var(--border);color:var(--dim);
+  cursor:pointer;font-size:15px;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .14s
+}
+.zbtn:hover{border-color:var(--amber);color:var(--amber)}
+
+/* ── TOOLTIP ────────────────────────────────────────────── */
+#tip{
+  position:absolute;
+  background:var(--bg2);border:1px solid var(--amber);
+  padding:7px 11px;font-size:11.5px;max-width:260px;
+  pointer-events:none;opacity:0;transition:opacity .14s;
+  z-index:50;line-height:1.45;box-shadow:0 4px 14px var(--shadow)
+}
+#tip.on{opacity:1}
+
+/* ── TOAST ──────────────────────────────────────────────── */
+#toast{
+  position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  background:var(--bg2);border:1px solid var(--amber);
+  padding:7px 14px;font-size:11.5px;color:var(--amber);
+  opacity:0;transition:opacity .25s;z-index:100;pointer-events:none;
+  white-space:nowrap;box-shadow:0 4px 16px var(--shadow)
+}
+#toast.on{opacity:1}
+
+/* ── D3 ELEMENTS ────────────────────────────────────────── */
+.link{stroke:var(--link-stroke);stroke-opacity:.8;fill:none;stroke-width:1.2;transition:stroke-opacity .2s,stroke-width .2s}
+.link.dimmed{stroke-opacity:.18}
+.link.in-path{stroke:var(--amber-hi);stroke-opacity:.95;stroke-width:2.5}
+.link.in-selection{stroke:var(--amber);stroke-opacity:.75;stroke-width:1.8}
+
+.node{transition:opacity .2s}
+.node circle{cursor:pointer}
+.node text{
+  font-family:var(--font-m);font-size:9px;
+  fill:var(--dim);pointer-events:none;
+  text-anchor:middle
+}
+.node.selected circle.core{filter:drop-shadow(0 0 7px currentColor)}
+.node .sel-ring{opacity:0;pointer-events:none;transition:opacity .18s;stroke:var(--amber-hi)}
+.node.in-export .sel-ring{opacity:1}
+.node.dimmed{opacity:.28}
+.node.in-export text{fill:var(--text)}
+
+/* legend */
+#legend{
+  position:absolute;top:12px;left:12px;
+  background:var(--bg-legend);backdrop-filter:blur(4px);
+  border:1px solid var(--border);padding:8px 11px;
+  font-size:10px;color:var(--dim);
+  display:none;flex-direction:column;gap:5px;z-index:5
+}
+#legend.on{display:flex}
+.leg-row{display:flex;align-items:center;gap:7px}
+.leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.set-check{display:flex;gap:6px;align-items:center;font-size:10px;color:var(--dim);margin-bottom:10px}
+#src-status{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px;font-size:9px;color:var(--dim)}
+#src-status:not(:empty){padding:6px 10px;border-bottom:1px solid var(--border)}
+.st-chip{border:1px solid var(--border);padding:1px 5px}
+.st-chip.bad,.st-note,.flag.severe{color:#d9534f}
+.st-chip.bad{border-color:#d9534f}
+.st-note{width:100%;line-height:1.5}
+.flag{display:inline-block;font-size:9px;color:var(--amber);margin-right:6px}
+.held{display:inline-block;margin-bottom:6px;font-size:9px;border:1px solid var(--border);padding:1px 4px}
+.flag-ring{fill:none;stroke:var(--amber-hi);stroke-width:2;stroke-dasharray:4 3}
+.flag-ring.severe{stroke:#ff4d4d;stroke-width:3;stroke-dasharray:none}
+.node text.flag-mark{font-size:12px;font-weight:700;fill:#fff}
+.sim-link{stroke:var(--dim);stroke-dasharray:3 4;opacity:.6}
+.m-row{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)}
+.m-body{flex:1;min-width:0}
+.m-n{font-size:11px;color:var(--amber);width:26px}
+#miss-list{max-height:50vh;overflow:auto;margin-bottom:10px}
+.d-acts-row select{flex:1;min-width:0}
+.btn.danger{color:#d9534f;border-color:#d9534f}
+#st-undo{display:none;pointer-events:auto;font-size:9.5px;padding:1px 6px}
+#st-undo.on{display:inline-block}
+.pin-mark{fill:var(--text);stroke:var(--bg2);stroke-width:1.5;pointer-events:none}
+#st-unpin{display:none;pointer-events:auto;font-size:9.5px;padding:1px 6px}
+#st-unpin.on{display:inline-block}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <a class="logo" href="#" onclick="location.reload()">
+    <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+      <circle cx="17" cy="17" r="13" stroke="var(--amber)" stroke-width="1.8" fill="none" stroke-dasharray="66 14"/>
+      <path d="M30 17C30 14.5 27.5 12.5 25 13.5L20.5 16" stroke="var(--amber)" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="29" cy="16" r="1" fill="var(--amber)"/>
+    </svg>
+    <div>
+      <div class="logo-name">WYRM</div>
+      <div class="logo-sub">Citation Network Explorer</div>
+    </div>
+  </a>
+
+  <div class="searchbar">
+    <input id="s-in" type="text" placeholder="Search by title, author, DOI, or arXiv…" autocomplete="off">
+    <button class="btn btn-p" id="s-btn">Search</button>
+  </div>
+
+  <div class="hdr-right">
+    <button class="btn" id="sel-mode-btn" title="Click nodes to toggle them for export">✦ Select</button>
+    <button class="btn" id="theme-btn" title="Toggle Light / Dark Mode">☀ Light</button>
+    <button class="btn" id="miss-btn" title="Works cited by your graph but not in it">Missing</button>
+    <button class="btn" id="sim-btn" title="Show shared-reference and co-citation links">Similarity</button>
+    <button class="btn" id="zt-btn">Zotero</button>
+    <button class="btn" id="set-btn">Settings</button>
+    <button class="btn" id="dl-btn" disabled>↓ Export</button>
+    <button class="btn" id="rst-btn">Reset</button>
+    <button class="btn" id="leg-btn">Legend</button>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal">
+  <div class="set-label">OpenAlex API Key (Free, Recommended)</div>
+  <input type="password" id="oa-key" class="set-input" placeholder="From openalex.org/settings/api">
+  <div class="set-hint">Without a key the daily allowance is about one tenth as large.</div>
+  <div class="set-label">Semantic Scholar API Key (Optional)</div>
+  <input type="password" id="s2-key" class="set-input" placeholder="Paste Key Here">
+  <div class="set-hint">Reduces 429 rate-limit errors. Direct browser queries are attempted first before falling back to CORS proxy.</div>
+  <div class="set-label">OpenCitations Token (Optional)</div>
+  <input type="password" id="oc-token" class="set-input">
+  <div class="set-label">Zotero API Key (Optional)</div>
+  <input type="password" id="zt-key" class="set-input" placeholder="From zotero.org/settings/keys">
+  <div class="set-hint">Needed for the Zotero panel. Write access is required to send items.</div>
+  <div class="set-label">CORS Proxy Prefix</div>
+  <input type="text" id="proxy-url" class="set-input" value="https://corsproxy.io/?">
+  <div class="set-hint">Used for arXiv and as a fallback. Leave empty to disable. API keys for OpenAlex, OpenCitations and Zotero are never sent through it.</div>
+  <label class="set-check"><input type="checkbox" id="remember"> Remember these settings in this browser (stores keys unencrypted)</label>
+  <button class="btn btn-p" style="width:100%" onclick="toggleModal('settings-modal', false)">Close</button>
+</div>
+
+<div id="missing-modal" class="modal">
+  <div class="set-label">Missing Works</div>
+  <div class="set-hint" id="miss-note"></div>
+  <div id="miss-list"></div>
+  <button class="btn" style="width:100%" onclick="toggleModal('missing-modal', false)">Close</button>
+</div>
+<div id="zotero-modal" class="modal">
+  <div class="set-label">Zotero</div>
+  <div class="set-hint">Enter your Zotero API key under Settings.</div>
+  <input type="text" id="zt-group" class="set-input" placeholder="Group ID (blank = personal library)">
+  <div class="exp-group">
+    <button class="btn btn-p" id="zt-connect">Connect &amp; Compare Library</button>
+    <select id="zt-col" class="set-input"><option value="">(no collection)</option></select>
+    <button class="btn" id="zt-import">Import Collection as Seeds</button>
+    <button class="btn" id="zt-export">Send Selection (or Graph) to Zotero</button>
+  </div>
+  <div class="set-hint" id="zt-msg"></div>
+  <button class="btn" style="width:100%" onclick="toggleModal('zotero-modal', false)">Close</button>
+</div>
+<!-- EXPORT MODAL -->
+<div id="export-modal" class="modal">
+  <div class="set-label">Export Scope</div>
+  <div class="exp-scope">
+    <button class="btn" id="scope-sel-btn">Selected / Path (0)</button>
+    <button class="btn" id="scope-all-btn">Entire Graph (0)</button>
+  </div>
+  <div class="set-label" style="color:var(--dim)">Extra Tags / Keywords (comma-separated)</div>
+  <input type="text" id="exp-tags" class="set-input" placeholder="e.g. literature-note, historiography" value="">
+  <div class="exp-prev-hdr">
+    <span class="set-label" style="color:var(--dim);margin-bottom:0">Export Preview</span>
+    <div class="exp-prev-tabs">
+      <button class="btn active" id="prev-card-btn">Note Card</button>
+      <button class="btn" id="prev-bib-btn">BibTeX</button>
+    </div>
+  </div>
+  <pre id="exp-preview" class="exp-preview"></pre>
+  <div class="exp-group">
+    <button class="btn btn-p" id="exp-zip-btn">↓ Export Obsidian Note Cards (.zip)</button>
+    <button class="btn" id="exp-bib-btn">↓ Export Bibliometric BibTeX (.bib)</button>
+    <button class="btn" id="exp-md-btn">↓ Export Combined Note Cards (.md)</button>
+    <button class="btn" id="exp-csv-btn">↓ Export Graph CSVs (Nodes &amp; Edges)</button>
+  </div>
+  <button class="btn" style="width:100%" onclick="toggleModal('export-modal', false)">Close</button>
+</div>
+
+<div id="app">
+  <div id="sidebar">
+    <div id="sb-head">
+      <span id="sb-lbl">Search Results</span>
+      <div class="sb-head-r">
+        <a id="jstor-web" href="#" target="_blank" title="Open full-text search on jstor.org">↗ JSTOR Web</a>
+        <span id="sb-cnt"></span>
+      </div>
+    </div>
+    <div id="src-status"></div>
+    <div id="results">
+      <div class="sb-placeholder"><p>Search for a paper to trace its citations and ancestry.</p></div>
+    </div>
+  </div>
+
+  <div id="graph">
+    <svg id="gsvg"></svg>
+    <div id="mode-banner">
+      <span id="mode-txt"></span>
+      <button id="mode-cancel">Cancel</button>
+    </div>
+    <div id="empty">
+      <div class="e-title">Select a paper to trace its wyrm</div>
+      <div class="e-sub">Search · Select · Plot Path · Export</div>
+    </div>
+    <div id="loading">
+      <svg class="spin" width="46" height="46" viewBox="0 0 46 46">
+        <circle cx="23" cy="23" r="17" stroke="var(--amber)" stroke-width="2" fill="none" stroke-dasharray="72 26"/>
+      </svg>
+      <div class="ltxt" id="ltxt">Querying sources…</div>
+    </div>
+    <div id="detail">
+      <div id="d-bar"><span>Paper Detail</span><button id="d-close">×</button></div>
+      <div id="d-body"></div>
+    </div>
+    <div id="legend">
+      <div class="leg-row"><div class="leg-dot" style="background:#b83030"></div><span>Root Paper (Depth 0)</span></div>
+      <div class="leg-row"><div class="leg-dot" style="background:#c8872a"></div><span>Depth 1</span></div>
+      <div class="leg-row"><div class="leg-dot" style="background:#267a6e"></div><span>Depth 2</span></div>
+      <div class="leg-row"><div class="leg-dot" style="background:#7a4ab0"></div><span>Depth 3+</span></div>
+      <div class="leg-row"><div class="leg-dot" style="border:2px solid var(--amber-hi);background:transparent"></div><span>Plotted / Selected</span></div>
+      <div class="leg-row"><span>✕ Retracted / concern · ! Corrected</span></div>
+      <div class="leg-row"><span>■ Pinned in place</span></div>
+      <div class="leg-row"><span>┄ Shared references / co-citation</span></div>
+      <div class="leg-row" style="margin-top:3px;font-size:9px;opacity:.8">Arrow: citing → cited</div>
+    </div>
+    <div id="stats">
+      <span>Nodes: <span class="sv" id="st-n">0</span></span>
+      <span>Edges: <span class="sv" id="st-e">0</span></span>
+      <span>Max depth: <span class="sv" id="st-d">0</span></span>
+      <span id="st-sel-wrap">
+        <span>Selected: <span class="sv" id="st-sel">0</span></span>
+        <button id="st-clr" title="Clear selection & plotted path">Clear</button>
+      </span>
+      <button class="btn" id="st-undo" title="Restore the last deletion">↶ Undo delete</button>
+      <button class="btn" id="st-unpin">Unpin all</button>
+      <span class="st-hint">Shift+Click to select · Double-click to pin</span>
+    </div>
+    <div id="zctrl">
+      <button class="zbtn" id="z-in" title="Zoom In">+</button>
+      <button class="zbtn" id="z-out" title="Zoom Out">−</button>
+      <button class="zbtn" id="z-fit" title="Fit Graph">⊡</button>
+    </div>
+    <div id="tip"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────
+const CFG = {
+  OA:    'https://api.openalex.org',
+  SS:    'https://api.semanticscholar.org/graph/v1',
+  AX:    'https://export.arxiv.org/api',
+  CR:    'https://api.crossref.org',
+  HC:    'https://works.hcommons.org/api',
+  EPMC:  'https://www.ebi.ac.uk/europepmc/webservices/rest',
+  get PROXY() { return val('proxy-url'); },
+  OL:    'https://openlibrary.org',
+  DC:    'https://api.datacite.org',
+  OC:    'https://api.opencitations.net/index/v2',
+  ZT:    'https://api.zotero.org',
+  OC_MAX: 100,
+  MAIL:  'wyrm-explorer@example.com',
+  MAX_CITERS: 60,
+};
+
+const SNAME = {
+  openalex:'OA', semanticscholar:'S2', jstor:'JSTOR', arxiv:'arXiv', crossref:'CR', hcommons:'HC', europepmc:'EPMC', openlibrary:'OL', datacite:'DataCite', opencitations:'OC', zotero:'Zotero'
+};
+
+const S = {
+  nodes: new Map(),
+  edges: [],
+  rootId: null,
+  sim: null,
+  svg: null,
+  zoom: null,
+  g: null,
+  selId: null,
+  maxDepth: 0,
+  exportSet: new Set(),
+  plottedEdges: new Set(),
+  selectMode: false,
+  pathStart: null,
+  exportScope: 'all',
+  previewMode: 'card', // 'card' | 'bib'
+};
+let _results = [];
+
+// ── THEME ────────────────────────────────────────────────
+
+function applyTheme(isLight) {
+  document.body.classList.toggle('light', isLight);
+  const btn = document.getElementById('theme-btn');
+  if (btn) btn.textContent = isLight ? '☾ Dark' : '☀ Light';
+}
+
+function initTheme() {
+  let saved = 'dark';
+  try { saved = localStorage.getItem('wyrm_theme') || 'dark'; } catch {}
+  applyTheme(saved === 'light');
+}
+
+function toggleTheme() {
+  const nextLight = !document.body.classList.contains('light');
+  applyTheme(nextLight);
+  try { localStorage.setItem('wyrm_theme', nextLight ? 'light' : 'dark'); } catch {}
+}
+
+// ── API & TEXT HELPERS ───────────────────────────────────
+
+function stripMarkup(s) {
+  if (!s) return '';
+  const spaced = String(s).replace(/<\/?(p|br|div|li|jats:p)[^>]*>/gi, ' ');
+  const doc = new DOMParser().parseFromString(spaced, 'text/html');
+  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanDoi(doi) {
+  if (!doi) return null;
+  return doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').trim().toLowerCase();
+}
+
+async function jfetch(url, useProxy = false, retry = 0) {
+  const isS2 = url.includes('semanticscholar.org');
+  const isHC = url.includes('works.hcommons.org');
+  let finalUrl = useProxy ? CFG.PROXY + encodeURIComponent(url) : url;
+  const oaKey = val('oa-key');
+  if (url.startsWith(CFG.OA) && oaKey && !useProxy) finalUrl += (url.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(oaKey);
+  const headers = { 'Accept': 'application/json' };
+
+  const s2Key = document.getElementById('s2-key').value.trim();
+  if (isS2 && s2Key && !useProxy) headers['x-api-key'] = s2Key;
+
+  try {
+    const r = await fetch(finalUrl, { headers });
+    if (r.status === 429 && retry < 2) {
+      await new Promise(res => setTimeout(res, 2200));
+      return jfetch(url, useProxy, retry + 1);
+    }
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch (e) {
+    if ((isS2 || isHC) && CFG.PROXY && !useProxy && !(isS2 && s2Key)) {
+      return jfetch(url, true, retry);
+    }
+    throw e;
+  }
+}
+
+function invertedToText(inv) {
+  if (!inv) return null;
+  const pairs = [];
+  for (const [word, positions] of Object.entries(inv))
+    for (const pos of positions) pairs.push([pos, word]);
+  return pairs.sort((a, b) => a[0] - b[0]).map(p => p[1]).join(' ');
+}
+
+function formatPages(biblio) {
+  if (!biblio) return null;
+  if (biblio.first_page && biblio.last_page && biblio.first_page !== biblio.last_page)
+    return `${biblio.first_page}–${biblio.last_page}`;
+  return biblio.first_page || null;
+}
+
+function normalOA(w) {
+  const topics = (w.topics && w.topics.length ? w.topics : w.concepts || [])
+    .slice(0, 4)
+    .map(t => t.display_name)
+    .filter(Boolean);
+  const authorsList = (w.authorships || []).slice(0, 8).map(a => a.author?.display_name).filter(Boolean);
+  const doi = cleanDoi(w.doi);
+
+  return {
+    id:            'oa:' + w.id.replace('https://openalex.org/', ''),
+    openAlexId:    w.id.replace('https://openalex.org/', ''),
+    title:         stripMarkup(w.title) || '(Untitled)',
+    authorsList,
+    authors:       authorsList.join(', '),
+    year:          w.publication_year || null,
+    pubDate:       w.publication_date || null,
+    doi,
+    jstorUrl:      doi && doi.startsWith('10.2307/') ? `https://www.jstor.org/stable/${doi}` : null,
+    citationCount: w.cited_by_count || 0,
+    retracted:     !!w.is_retracted,
+    source:        'openalex',
+    sources:       ['openalex'],
+    venue:         w.primary_location?.source?.display_name || null,
+    publisher:     w.primary_location?.source?.host_organization_name || null,
+    volume:        w.biblio?.volume || null,
+    issue:         w.biblio?.issue || null,
+    pages:         formatPages(w.biblio),
+    docType:       w.type || null,
+    language:      w.language || null,
+    oaUrl:         w.open_access?.oa_url || w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || null,
+    abstract:      w.abstract_inverted_index ? stripMarkup(invertedToText(w.abstract_inverted_index)) : null,
+    tags:          topics,
+    referencedOA:  (w.referenced_works || []).map(r => r.replace('https://openalex.org/', '')),
+  };
+}
+
+function normalCrossref(w, sourceTag = 'crossref') {
+  const authorsList = (w.author || []).slice(0, 8)
+    .map(a => [a.given, a.family].filter(Boolean).join(' ') || a.name)
+    .filter(Boolean);
+  const titleRaw = Array.isArray(w.title) ? w.title[0] : w.title;
+  const doi = cleanDoi(w.DOI);
+  const isJstor = sourceTag === 'jstor' || (doi && doi.startsWith('10.2307/')) || (w.URL && w.URL.includes('jstor.org'));
+  const jstorUrl = isJstor
+    ? (w.URL && w.URL.includes('jstor.org') ? w.URL : (doi ? `https://www.jstor.org/stable/${doi}` : null))
+    : null;
+  const referencedDOIs = (w.reference || []).map(r => cleanDoi(r.DOI)).filter(Boolean);
+
+  return {
+    id: (isJstor ? 'jstor:' : 'cr:') + (doi || Math.random()),
+    doi,
+    jstorUrl,
+    title: stripMarkup(titleRaw) || '(Untitled)',
+    authorsList,
+    authors: authorsList.join(', '),
+    year: w.published?.['date-parts']?.[0]?.[0] || w['published-print']?.['date-parts']?.[0]?.[0] || null,
+    citationCount: w['is-referenced-by-count'] || 0,
+    source: sourceTag,
+    sources: isJstor && sourceTag !== 'jstor' ? [sourceTag, 'jstor'] : [sourceTag],
+    venue: Array.isArray(w['container-title']) ? w['container-title'][0] : null,
+    publisher: w.publisher || null,
+    volume: w.volume || null,
+    issue: w.issue || null,
+    pages: w.page || null,
+    docType: w.type || null,
+    language: w.language || null,
+    abstract: stripMarkup(w.abstract) || null,
+    tags: (w.subject || []).slice(0, 3),
+    referencedDOIs,
+  };
+}
+
+// ── SEARCH LOGIC ──────────────────────────────────────────
+
+async function searchOA(q) {
+    const d = await jfetch(`${CFG.OA}/works?search=${enc(q)}&per-page=12&mailto=${CFG.MAIL}`);
+    return (d.results || []).map(normalOA);
+}
+
+async function searchSS(q) {
+    const fields = 'paperId,title,authors,year,citationCount,externalIds,venue,fieldsOfStudy,abstract,openAccessPdf,publicationTypes';
+    const d = await jfetch(`${CFG.SS}/paper/search?query=${enc(q)}&limit=10&fields=${fields}`);
+    return (d.data || []).map(p => {
+      const authorsList = (p.authors || []).slice(0, 8).map(a => a.name).filter(Boolean);
+      const doi = cleanDoi(p.externalIds?.DOI);
+      return {
+        id: 'ss:' + p.paperId,
+        ssId: p.paperId,
+        title: stripMarkup(p.title) || '(Untitled)',
+        authorsList,
+        authors: authorsList.join(', '),
+        year: p.year || null,
+        doi,
+        jstorUrl: doi && doi.startsWith('10.2307/') ? `https://www.jstor.org/stable/${doi}` : null,
+        arxivId: p.externalIds?.ArXiv || null,
+        citationCount: p.citationCount || 0,
+        source: 'semanticscholar',
+        sources: ['semanticscholar'],
+        venue: p.venue || null,
+        docType: (p.publicationTypes || [])[0] || null,
+        oaUrl: p.openAccessPdf?.url || null,
+        abstract: stripMarkup(p.abstract) || null,
+        tags: p.fieldsOfStudy || [],
+      };
+    });
+}
+
+async function searchJSTOR(q) {
+    const d = await jfetch(`${CFG.CR}/prefixes/10.2307/works?query=${enc(q)}&rows=10&mailto=${CFG.MAIL}`);
+    return (d.message?.items || []).map(w => normalCrossref(w, 'jstor'));
+}
+
+async function searchAX(q) {
+    const url = `${CFG.AX}/query?search_query=all:${enc(q)}&max_results=7&sortBy=relevance`;
+    const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.text(); };
+    let txt;
+    try { txt = await get(url); }
+    catch (e) { if (!CFG.PROXY) throw e; txt = await get(CFG.PROXY + encodeURIComponent(url)); }
+    const xml = new DOMParser().parseFromString(txt, 'application/xml');
+    return Array.from(xml.querySelectorAll('entry')).map(e => {
+      const rawId = e.querySelector('id')?.textContent || '';
+      const arxivId = rawId.includes('/abs/') ? rawId.split('/abs/').pop() : rawId;
+      const cats = Array.from(e.querySelectorAll('category')).slice(0, 3).map(c => c.getAttribute('term')).filter(Boolean);
+      const pub = e.querySelector('published')?.textContent || '';
+      const authorsList = Array.from(e.querySelectorAll('author name')).slice(0, 8).map(n => n.textContent.trim()).filter(Boolean);
+      return {
+        id: 'ax:' + arxivId,
+        arxivId,
+        title: stripMarkup(e.querySelector('title')?.textContent) || '(Untitled)',
+        authorsList,
+        authors: authorsList.join(', '),
+        year: pub ? Number(pub.slice(0, 4)) || null : null,
+        pubDate: pub ? pub.slice(0, 10) : null,
+        citationCount: 0,
+        source: 'arxiv',
+        sources: ['arxiv'],
+        venue: 'arXiv',
+        docType: 'preprint',
+        oaUrl: arxivId ? `https://arxiv.org/pdf/${arxivId}` : null,
+        abstract: stripMarkup(e.querySelector('summary')?.textContent) || '',
+        tags: cats,
+      };
+    });
+}
+
+async function searchCR(q) {
+    const d = await jfetch(`${CFG.CR}/works?query=${enc(q)}&rows=7&mailto=${CFG.MAIL}`);
+    return (d.message?.items || []).map(w => normalCrossref(w, 'crossref'));
+}
+
+async function searchHC(q) {
+    const d = await jfetch(`${CFG.HC}/records?q=${enc(q)}&size=10`);
+    return (d.hits?.hits || []).map(rec => {
+      const m = rec.metadata || {};
+      const authorsList = (m.creators || []).slice(0, 8).map(c => {
+        const p = c.person_or_org || {};
+        if (p.given_name || p.family_name) return [p.given_name, p.family_name].filter(Boolean).join(' ');
+        return p.name || '';
+      }).filter(Boolean);
+      const pubDate = m.publication_date || null;
+      const yearMatch = pubDate ? String(pubDate).match(/\d{4}/) : null;
+      const subjects = (m.subjects || []).slice(0, 4).map(s => s.subject || s.title?.en).filter(Boolean);
+      const resType = m.resource_type?.title?.en || m.resource_type?.id || 'Work';
+
+      return {
+        id: 'hc:' + rec.id,
+        hcUrl: rec.links?.self_html || `https://works.hcommons.org/records/${rec.id}`,
+        oaUrl: rec.links?.self_html || `https://works.hcommons.org/records/${rec.id}`,
+        doi: cleanDoi(rec.pids?.doi?.identifier),
+        title: stripMarkup(m.title) || '(Untitled)',
+        authorsList,
+        authors: authorsList.join(', '),
+        year: yearMatch ? Number(yearMatch[0]) : null,
+        pubDate: pubDate && /^\d{4}-\d{2}-\d{2}/.test(pubDate) ? pubDate.slice(0, 10) : null,
+        citationCount: 0,
+        source: 'hcommons',
+        sources: ['hcommons'],
+        venue: m.publisher || 'Knowledge Commons Works',
+        publisher: m.publisher || 'Knowledge Commons',
+        docType: resType,
+        abstract: stripMarkup(m.description) || null,
+        tags: subjects.length ? subjects : ['humanities'],
+      };
+    });
+}
+
+async function searchEPMC(q) {
+    const d = await jfetch(`${CFG.EPMC}/search?query=${enc(q)}&format=json&pageSize=6&resultType=core`);
+    return (d.resultList?.result || []).map(p => {
+      const authorsList = (p.authorString || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8);
+      return {
+        id: 'epmc:' + (p.id || Math.random()),
+        doi: cleanDoi(p.doi),
+        title: stripMarkup(p.title) || '(Untitled)',
+        authorsList,
+        authors: authorsList.join(', '),
+        year: p.pubYear ? Number(p.pubYear) : null,
+        citationCount: p.citedByCount || 0,
+        source: 'europepmc',
+        sources: ['europepmc'],
+        venue: p.journalTitle || null,
+        volume: p.journalVolume || null,
+        issue: p.issue || null,
+        pages: p.pageInfo || null,
+        docType: 'journal-article',
+        abstract: stripMarkup(p.abstractText) || null,
+        tags: (p.meshHeadingList?.meshHeading || []).slice(0, 3).map(m => m.descriptorName).filter(Boolean),
+      };
+    });
+}
+
+const normTitle = t => (t || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+
+function mergeNodeData(target, incoming) {
+  target.sources = target.sources || [target.source];
+  (incoming.sources || [incoming.source]).forEach(s => {
+    if (s && !target.sources.includes(s)) target.sources.push(s);
+  });
+  if ((incoming.citationCount || 0) > (target.citationCount || 0)) target.citationCount = incoming.citationCount;
+  if ((!target.authorsList || !target.authorsList.length) && incoming.authorsList?.length) {
+    target.authorsList = incoming.authorsList;
+    target.authors = incoming.authors;
+  }
+  const copyIfMissing = [
+    'openAlexId','ssId','arxivId','doi','abstract','venue','publisher',
+    'volume','issue','pages','docType','language','oaUrl','hcUrl','jstorUrl','pubDate','year','recordUrl'
+  ];
+  for (const k of copyIfMissing) {
+    if (incoming[k] && !target[k]) target[k] = incoming[k];
+  }
+  if (incoming.referencedOA?.length && !target.referencedOA?.length) target.referencedOA = incoming.referencedOA;
+  if (incoming.referencedDOIs?.length && !target.referencedDOIs?.length) target.referencedDOIs = incoming.referencedDOIs;
+  if (incoming.retracted) target.retracted = true;
+  if (incoming.via) target.via = [...new Set([...(target.via || []), ...incoming.via])];
+  if (incoming.notices?.length && !target.notices?.length) target.notices = incoming.notices;
+  const mergedTags = new Set([...(target.tags || []), ...(incoming.tags || [])]);
+  target.tags = Array.from(mergedTags).slice(0, 6);
+}
+
+function mergeResults(arrays) {
+  const byDoi = new Map();
+  const byTitle = new Map();
+  const out = [];
+
+  for (const arr of arrays) {
+    for (const item of arr) {
+      const key = normTitle(item.title);
+      const existing = (item.doi ? byDoi.get(item.doi) : null) || (key ? byTitle.get(key) : null);
+      if (existing) {
+        mergeNodeData(existing, item);
+      } else {
+        item.sources = item.sources || [item.source];
+        item.tags = item.tags || [];
+        item.citationCount = item.citationCount || 0;
+        item.authorsList = item.authorsList || (item.authors ? item.authors.split(',').map(s => s.trim()).filter(Boolean) : []);
+        out.push(item);
+        if (item.doi) byDoi.set(item.doi, item);
+        if (key) byTitle.set(key, item);
+      }
+    }
+  }
+  return out.sort((a, b) => (b.citationCount || 0) - (a.citationCount || 0));
+}
+
+// ── CITATIONS & REFERENCES ────────────────────────────────
+
+async function getCitedBy(node, page = 1) {
+  const tasks = [];
+  if (node.openAlexId) {
+    tasks.push(tracked('OpenAlex', () =>
+      jfetch(`${CFG.OA}/works?filter=cites:${node.openAlexId}&sort=${node.citerSort || 'cited_by_count:desc'}&page=${page}&per-page=${CFG.MAX_CITERS}&mailto=${CFG.MAIL}`)
+        .then(d => { node.citerTotal = d.meta?.count || 0; return (d.results || []).map(w => ({ ...normalOA(w), via: ['OpenAlex'] })); })
+    ));
+  }
+  const ssTarget = node.ssId || (node.doi ? `DOI:${node.doi}` : (node.arxivId ? `arXiv:${node.arxivId}` : null));
+  if (ssTarget && page === 1) {
+    const fields = 'paperId,title,authors,year,citationCount,externalIds,venue,fieldsOfStudy,openAccessPdf,publicationTypes';
+    tasks.push(tracked('Semantic Scholar', () =>
+      jfetch(`${CFG.SS}/paper/${enc(ssTarget)}/citations?fields=${fields}&limit=60`)
+        .then(d => (d.data || []).filter(x => x.citingPaper).map(({ citingPaper: p }) => {
+          const authorsList = (p.authors || []).slice(0, 8).map(a => a.name).filter(Boolean);
+          const doi = cleanDoi(p.externalIds?.DOI);
+          return {
+            id: 'ss:' + p.paperId, ssId: p.paperId,
+            title: stripMarkup(p.title) || '(Untitled)',
+            authorsList, authors: authorsList.join(', '),
+            year: p.year || null, doi,
+            jstorUrl: doi && doi.startsWith('10.2307/') ? `https://www.jstor.org/stable/${doi}` : null,
+            arxivId: p.externalIds?.ArXiv || null,
+            citationCount: p.citationCount || 0,
+            source: 'semanticscholar', sources: ['semanticscholar'], via: ['Semantic Scholar'],
+            venue: p.venue || null, docType: (p.publicationTypes || [])[0] || null,
+            oaUrl: p.openAccessPdf?.url || null, tags: p.fieldsOfStudy || [],
+          };
+        }))
+    ));
+  }
+  if (node.doi && page === 1) tasks.push(tracked('OpenCitations', () => openCitations(node, 'citations')));
+  const results = await Promise.allSettled(tasks);
+  return mergeResults(results.map(r => r.status === 'fulfilled' ? r.value : []));
+}
+
+async function getReferences(node) {
+  const tasks = [];
+  if (node.referencedOA?.length) {
+    const batch = node.referencedOA.slice(0, 40).join('|');
+    tasks.push(tracked('OpenAlex', () =>
+      jfetch(`${CFG.OA}/works?filter=openalex:${batch}&per-page=40&mailto=${CFG.MAIL}`)
+        .then(d => (d.results || []).map(w => ({ ...normalOA(w), via: ['OpenAlex'] })))
+    ));
+  } else if (node.referencedDOIs?.length) {
+    const batch = node.referencedDOIs.slice(0, 25).join('|');
+    tasks.push(tracked('OpenAlex', () =>
+      jfetch(`${CFG.OA}/works?filter=doi:${encodeURIComponent(batch)}&per-page=25&mailto=${CFG.MAIL}`)
+        .then(d => (d.results || []).map(w => ({ ...normalOA(w), via: ['Crossref refs'] })))
+    ));
+  }
+  const ssTarget = node.ssId || (node.doi ? `DOI:${node.doi}` : (node.arxivId ? `arXiv:${node.arxivId}` : null));
+  if (ssTarget) {
+    const fields = 'paperId,title,authors,year,citationCount,externalIds,venue,fieldsOfStudy,openAccessPdf,publicationTypes';
+    tasks.push(tracked('Semantic Scholar', () =>
+      jfetch(`${CFG.SS}/paper/${enc(ssTarget)}/references?fields=${fields}&limit=50`)
+        .then(d => (d.data || []).filter(x => x.citedPaper?.paperId).map(({ citedPaper: p }) => {
+          const authorsList = (p.authors || []).slice(0, 8).map(a => a.name).filter(Boolean);
+          const doi = cleanDoi(p.externalIds?.DOI);
+          return {
+            id: 'ss:' + p.paperId, ssId: p.paperId,
+            title: stripMarkup(p.title) || '(Untitled)',
+            authorsList, authors: authorsList.join(', '),
+            year: p.year || null, doi,
+            jstorUrl: doi && doi.startsWith('10.2307/') ? `https://www.jstor.org/stable/${doi}` : null,
+            arxivId: p.externalIds?.ArXiv || null,
+            citationCount: p.citationCount || 0,
+            source: 'semanticscholar', sources: ['semanticscholar'], via: ['Semantic Scholar'],
+            venue: p.venue || null, docType: (p.publicationTypes || [])[0] || null,
+            oaUrl: p.openAccessPdf?.url || null, tags: p.fieldsOfStudy || [],
+          };
+        }))
+    ));
+  }
+  if (node.doi) tasks.push(tracked('OpenCitations', () => openCitations(node, 'references')));
+  const results = await Promise.allSettled(tasks);
+  return mergeResults(results.map(r => r.status === 'fulfilled' ? r.value : []));
+}
+
+async function enrichOA(node) {
+  if (node.openAlexId && node.referencedOA) return node;
+  let url = null;
+  if (node.openAlexId) url = `${CFG.OA}/works/${node.openAlexId}?mailto=${CFG.MAIL}`;
+  else if (node.doi) url = `${CFG.OA}/works/https://doi.org/${node.doi}?mailto=${CFG.MAIL}`;
+  if (!url) return node;
+  try {
+    const w = await jfetch(url);
+    mergeNodeData(node, normalOA(w));
+  } catch {}
+  return node;
+}
+
+// ── PATH PLOTTING & SELECTION ────────────────────────────
+
+function bfsPath(startId, endId, mode) {
+  const adj = new Map();
+  const push = (u, v, edgeKey) => {
+    if (!adj.has(u)) adj.set(u, []);
+    adj.get(u).push({ next: v, edgeKey });
+  };
+
+  for (const e of S.edges) {
+    const key = `${e.source}->${e.target}`;
+    if (mode === 'forward' || mode === 'undirected') push(e.source, e.target, key);
+    if (mode === 'backward' || mode === 'undirected') push(e.target, e.source, key);
+  }
+
+  const queue = [startId];
+  const prev = new Map([[startId, null]]);
+
+  while (queue.length) {
+    const curr = queue.shift();
+    if (curr === endId) {
+      const nodes = [];
+      const edges = [];
+      let cur = endId;
+      while (cur !== null) {
+        nodes.unshift(cur);
+        const step = prev.get(cur);
+        if (step) {
+          edges.push(step.edgeKey);
+          cur = step.from;
+        } else {
+          cur = null;
+        }
+      }
+      return { nodes, edges };
+    }
+    for (const { next, edgeKey } of (adj.get(curr) || [])) {
+      if (!prev.has(next)) {
+        prev.set(next, { from: curr, edgeKey });
+        queue.push(next);
+      }
+    }
+  }
+  return null;
+}
+
+function plotPathBetween(startId, endId) {
+  if (!startId || !endId || !S.nodes.has(startId) || !S.nodes.has(endId)) return;
+  if (startId === endId) {
+    S.exportSet.add(startId);
+    updateSelectionStyles();
+    toast('Added node to export selection');
+    return;
+  }
+
+  const res =
+    bfsPath(startId, endId, 'forward') ||
+    bfsPath(startId, endId, 'backward') ||
+    bfsPath(startId, endId, 'undirected');
+
+  if (res) {
+    res.nodes.forEach(id => S.exportSet.add(id));
+    res.edges.forEach(k => S.plottedEdges.add(k));
+    toast(`Plotted path: ${res.nodes.length} papers (${S.exportSet.size} selected total)`);
+  } else {
+    S.exportSet.add(startId);
+    S.exportSet.add(endId);
+    toast('No citation path connects these papers — added both to selection');
+  }
+  updateSelectionStyles();
+}
+
+function toggleExportNode(id) {
+  if (!S.nodes.has(id)) return;
+  if (S.exportSet.has(id)) {
+    S.exportSet.delete(id);
+  } else {
+    S.exportSet.add(id);
+  }
+  updateSelectionStyles();
+}
+
+function clearExportSelection() {
+  S.exportSet.clear();
+  S.plottedEdges.clear();
+  cancelPathMode();
+  updateSelectionStyles();
+  if (S.selId && S.nodes.has(S.selId)) showDetail(S.nodes.get(S.selId));
+}
+
+function startPathMode(fromId) {
+  S.pathStart = fromId;
+  const nd = S.nodes.get(fromId);
+  const label = (nd?.title || 'paper').slice(0, 32);
+  document.getElementById('mode-txt').textContent = `Path from "${label}…" — click destination node (Esc to cancel)`;
+  document.getElementById('mode-banner').classList.add('on');
+}
+
+function cancelPathMode() {
+  S.pathStart = null;
+  if (!S.selectMode) {
+    document.getElementById('mode-banner').classList.remove('on');
+  } else {
+    document.getElementById('mode-txt').textContent = 'Select Mode active — click nodes to add/remove for export';
+  }
+}
+
+function toggleSelectMode(force) {
+  S.selectMode = force !== undefined ? force : !S.selectMode;
+  document.getElementById('sel-mode-btn').classList.toggle('active', S.selectMode);
+  if (S.selectMode && !S.pathStart) {
+    document.getElementById('mode-txt').textContent = 'Select Mode active — click nodes to add/remove for export';
+    document.getElementById('mode-banner').classList.add('on');
+  } else if (!S.selectMode && !S.pathStart) {
+    document.getElementById('mode-banner').classList.remove('on');
+  }
+}
+
+function updateSelectionStyles() {
+  const hasSel = S.exportSet.size > 0;
+
+  if (S.g) {
+    S.g.selectAll('.node')
+      .classed('in-export', d => S.exportSet.has(d.id))
+      .classed('dimmed', d => hasSel && !S.exportSet.has(d.id));
+
+    S.g.selectAll('.link')
+      .each(function(d) {
+        const src = d.source.id || d.source;
+        const tgt = d.target.id || d.target;
+        const key = `${src}->${tgt}`;
+        const isPath = S.plottedEdges.has(key) && S.exportSet.has(src) && S.exportSet.has(tgt);
+        const isSel = !isPath && S.exportSet.has(src) && S.exportSet.has(tgt);
+        d3.select(this)
+          .classed('in-path', isPath)
+          .classed('in-selection', isSel)
+          .classed('dimmed', hasSel && !isPath && !isSel)
+          .attr('marker-end', (isPath || isSel) ? 'url(#arr-hi)' : 'url(#arr)');
+      });
+  }
+
+  document.getElementById('st-sel').textContent = S.exportSet.size;
+  document.getElementById('st-sel-wrap').classList.toggle('on', hasSel);
+  document.getElementById('dl-btn').textContent = hasSel ? `↓ Export (${S.exportSet.size})` : '↓ Export';
+
+  if (S.selId && S.nodes.has(S.selId)) {
+    const btn = document.getElementById('d-tog-sel');
+    if (btn) {
+      const inSet = S.exportSet.has(S.selId);
+      btn.textContent = inSet ? '✓ Selected for Export' : '+ Add to Export Selection';
+      btn.classList.toggle('active', inSet);
+    }
+  }
+}
+
+// ── GRAPH LOGIC ──────────────────────────────────────────
+
+function findExistingNode(data) {
+  if (S.nodes.has(data.id)) return S.nodes.get(data.id);
+  const key = normTitle(data.title);
+  for (const n of S.nodes.values()) {
+    if (data.doi && n.doi && data.doi === n.doi) return n;
+    if (key && normTitle(n.title) === key) return n;
+  }
+  return null;
+}
+
+function addNode(data, depth) {
+  const existing = findExistingNode(data);
+  if (existing) {
+    const { via, ...rest } = data;
+    mergeNodeData(existing, rest);
+    if (depth < existing.depth) existing.depth = depth;
+    return existing.id;
+  }
+  const { via, ...rest } = data; // provenance belongs to edges
+  S.nodes.set(data.id, { ...rest, depth, expandedCiters: false, expandedRefs: false });
+  if (depth > S.maxDepth) S.maxDepth = depth;
+  return data.id;
+}
+
+function addEdge(src, tgt, via) {
+  if (!src || !tgt || src === tgt) return;
+  let e = S.edges.find(x => x.source === src && x.target === tgt);
+  if (!e) S.edges.push(e = { source: src, target: tgt, via: [] });
+  [].concat(via || []).forEach(v => { if (!e.via.includes(v)) e.via.push(v); });
+}
+
+function linkKnownReferences() {
+  const byOA = new Map();
+  const byDoi = new Map();
+  for (const n of S.nodes.values()) {
+    if (n.openAlexId) byOA.set(n.openAlexId, n.id);
+    if (n.doi) byDoi.set(n.doi, n.id);
+  }
+  for (const n of S.nodes.values()) {
+    if (n.referencedOA?.length) {
+      for (const refOA of n.referencedOA) {
+        const tgtId = byOA.get(refOA);
+        if (tgtId && tgtId !== n.id) addEdge(n.id, tgtId, 'OpenAlex');
+      }
+    }
+    if (n.referencedDOIs?.length) {
+      for (const refDoi of n.referencedDOIs) {
+        const tgtId = byDoi.get(refDoi);
+        if (tgtId && tgtId !== n.id) addEdge(n.id, tgtId, 'Crossref refs');
+      }
+    }
+  }
+}
+
+const DEPTH_COLORS = ['#b83030', '#c8872a', '#267a6e', '#7a4ab0', '#3a7a2a', '#8a3a5a'];
+const getRadius = n => n.depth === 0 ? 22 : 9 + Math.min(Math.sqrt(n.citationCount || 0) * 1.1, 26);
+
+function renderGraph(isIncremental = false) {
+  const g = S.g;
+  g.selectAll('*').remove();
+  const nodes = Array.from(S.nodes.values());
+  const edges = S.edges.map(e => ({ ...e }));
+
+  if (nodes.length === 0) {
+    document.getElementById('empty').style.opacity = '1';
+    decoratePins();
+    updateStats();
+    return;
+  }
+  document.getElementById('empty').style.opacity = '0';
+
+  const W = document.getElementById('gsvg').clientWidth;
+  const H = document.getElementById('gsvg').clientHeight;
+  if (S.sim) S.sim.stop();
+
+  S.sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(edges).id(d => d.id).distance(d => {
+      const s = S.nodes.get(d.source.id || d.source);
+      const t = S.nodes.get(d.target.id || d.target);
+      return (s?.depth === 0 || t?.depth === 0) ? 135 : 85;
+    }).strength(0.45))
+    .force('charge', d3.forceManyBody().strength(-240).distanceMax(450))
+    .force('collide', d3.forceCollide(d => getRadius(d) + 10))
+    .alphaDecay(0.028);
+
+  if (!isIncremental) {
+    S.sim.force('center', d3.forceCenter(W / 2, H / 2));
+  } else {
+    S.sim.alpha(0.45);
+  }
+
+  const link = g.append('g').selectAll('line').data(edges).enter()
+    .append('line').attr('class', 'link').attr('marker-end', 'url(#arr)');
+  link.append('title').text(d => d.via?.length ? 'Citation reported by: ' + d.via.join(', ') : '');
+
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const sim = g.append('g').selectAll('line').data(S.showSim ? similarityLinks() : []).enter()
+    .append('line').attr('class', 'sim-link');
+  sim.append('title').text(d => `Shared references: ${d.coup} · Co-cited by: ${d.co}`);
+
+  const node = g.append('g').selectAll('g').data(nodes, d => d.id).enter()
+    .append('g').attr('class', 'node')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) S.sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end', (e, d) => { if (!e.active) S.sim.alphaTarget(0); if (!d.pinned) { d.fx = null; d.fy = null; } }))
+    .on('dblclick', (e, d) => { e.stopPropagation(); e.preventDefault(); togglePin(d.id); })
+    .on('click', (e, d) => {
+      e.stopPropagation();
+      if (S.pathStart) {
+        const start = S.pathStart;
+        cancelPathMode();
+        plotPathBetween(start, d.id);
+        selectNode(d.id);
+      } else if (e.shiftKey || S.selectMode) {
+        toggleExportNode(d.id);
+        selectNode(d.id);
+      } else {
+        selectNode(d.id);
+      }
+    })
+    .on('mouseover', showTip).on('mousemove', moveTip).on('mouseout', hideTip);
+
+  node.append('circle')
+    .attr('class', 'sel-ring')
+    .attr('r', d => getRadius(d) + 6)
+    .attr('fill', 'none')
+    .attr('stroke-width', 2.4);
+
+  node.append('circle')
+    .attr('class', 'core')
+    .attr('r', d => getRadius(d))
+    .attr('fill', d => DEPTH_COLORS[Math.min(d.depth, 5)])
+    .attr('fill-opacity', 0.85)
+    .attr('stroke', d => d.id === S.rootId ? 'var(--root-stroke)' : null)
+    .attr('stroke-width', 2);
+
+  node.filter(d => d.expandedCiters || d.expandedRefs).append('circle')
+    .attr('r', d => getRadius(d) + 3.5)
+    .attr('fill', 'none')
+    .attr('stroke', d => DEPTH_COLORS[Math.min(d.depth, 5)])
+    .attr('stroke-width', 1).attr('stroke-opacity', 0.4).attr('stroke-dasharray', '3 2');
+
+  node.append('text')
+    .attr('dy', d => getRadius(d) + 14)
+    .text(d => (d.title || '').slice(0, 22) + (d.title?.length > 22 ? '…' : ''));
+
+  S.sim.on('tick', () => {
+    link.each(function(d) {
+      const dx = d.target.x - d.source.x;
+      const dy = d.target.y - d.source.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const rTgt = getRadius(d.target) + 5;
+      const x2 = d.target.x - (dx / dist) * rTgt;
+      const y2 = d.target.y - (dy / dist) * rTgt;
+      d3.select(this).attr('x1', d.source.x).attr('y1', d.source.y).attr('x2', x2).attr('y2', y2);
+    });
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+    sim.attr('x1', d => byId.get(d.a).x).attr('y1', d => byId.get(d.a).y)
+      .attr('x2', d => byId.get(d.b).x).attr('y2', d => byId.get(d.b).y);
+  });
+
+  decorateNodes();
+  decoratePins();
+  updateStats();
+  updateSelectionStyles();
+}
+
+function fitGraph() {
+  const nodes = Array.from(S.nodes.values()).filter(n => Number.isFinite(n.x));
+  if (!nodes.length) {
+    S.svg.transition().duration(350).call(S.zoom.transform, d3.zoomIdentity);
+    return;
+  }
+  const svgEl = document.getElementById('gsvg');
+  const W = svgEl.clientWidth, H = svgEl.clientHeight;
+  const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+  const minX = Math.min(...xs) - 50, maxX = Math.max(...xs) + 50;
+  const minY = Math.min(...ys) - 50, maxY = Math.max(...ys) + 50;
+  const scale = Math.min(2, 0.88 / Math.max((maxX - minX) / W, (maxY - minY) / H));
+  const tx = W / 2 - scale * ((minX + maxX) / 2);
+  const ty = H / 2 - scale * ((minY + maxY) / 2);
+  S.svg.transition().duration(400).call(S.zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+}
+
+// ── UI FLOW ──────────────────────────────────────────────
+
+async function doSearch() {
+  const q = document.getElementById('s-in').value.trim();
+  if (!q) return;
+
+  const jstorLink = document.getElementById('jstor-web');
+  jstorLink.href = `https://www.jstor.org/action/doBasicSearch?Query=${enc(q)}`;
+  jstorLink.classList.add('on');
+
+  showLoad('Searching 9 scholarly sources…');
+  STATUS.clear(); renderStatus();
+  try {
+    const res = await Promise.allSettled([
+      ['OpenAlex', searchOA], ['Semantic Scholar', searchSS], ['JSTOR via CR', searchJSTOR], ['KC Works', searchHC],
+      ['Crossref', searchCR], ['arXiv', searchAX], ['Europe PMC', searchEPMC], ['Open Library', searchOL], ['DataCite', searchDC],
+    ].map(([label, fn]) => tracked(label, () => fn(q))));
+    const all = mergeResults(res.map(r => r.status === 'fulfilled' ? r.value : []));
+    showResults(all);
+    checkNotices(all).then(() => { if (_results === all) showResults(all); });
+  } finally { hideLoad(); }
+}
+
+function showResults(results) {
+  _results = results;
+  document.getElementById('sb-cnt').textContent = results.length;
+  const container = document.getElementById('results');
+  if (!results.length) {
+    container.innerHTML = `<div class="sb-placeholder"><p>No matching works found.</p></div>`;
+    return;
+  }
+  container.innerHTML = results.map((r, i) => `
+    <div class="r-item" data-idx="${i}">
+      <div class="r-title">${esc(r.title)}</div>
+      <div class="r-meta">${r.authors ? esc(r.authors) + ' · ' : ''}${r.year || '?'}${r.citationCount ? ` · ${r.citationCount.toLocaleString()} cit.` : lacksCiteData(r) ? ' · no citation data' : ''}</div>
+      <div>${flagBadge(r)}${inZotero(r) ? '<span class="held">In Zotero</span>' : ''}</div>
+      <div class="r-foot">
+        <div class="r-badges">${(r.sources || []).map(s => `<span class="badge ${s}">${SNAME[s] || s}</span>`).join('')}</div>
+        <div class="r-acts">
+          <button class="r-btn add" title="Merge into current graph" data-add="${i}">+ Add</button>
+          <button class="r-btn new" title="Start a brand-new graph from this paper" data-new="${i}">↻ New</button>
+        </div>
+      </div>
+    </div>`).join('');
+
+  container.querySelectorAll('.r-item').forEach(el => {
+    el.onclick = () => pickResult(Number(el.dataset.idx), S.nodes.size === 0);
+  });
+  container.querySelectorAll('[data-add]').forEach(btn => {
+    btn.onclick = (e) => { e.stopPropagation(); pickResult(Number(btn.dataset.add), false); };
+  });
+  container.querySelectorAll('[data-new]').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      if (S.nodes.size > 0 && (S.exportSet.size > 0 || S.nodes.size > 1)) {
+        if (!confirm('Start a new graph? This will clear your current graph and selected nodes.')) return;
+      }
+      pickResult(Number(btn.dataset.new), true);
+    };
+  });
+}
+
+async function pickResult(i, shouldClear = (S.nodes.size === 0)) {
+  const paper = { ..._results[i] };
+  const hadNodes = !shouldClear && S.nodes.size > 0;
+
+  if (shouldClear) {
+    S.nodes.clear(); S.edges.length = 0; S.maxDepth = 0;
+    UNDO.length = 0; document.getElementById('st-undo').classList.remove('on');
+    S.exportSet.clear(); S.plottedEdges.clear(); cancelPathMode();
+    closeDetail();
+  }
+
+  showLoad(shouldClear ? 'Building citation wyrm…' : 'Adding paper to graph…');
+  try {
+    await enrichOA(paper);
+    const id = addNode(paper, 0);
+    if (shouldClear || !S.rootId) S.rootId = id;
+    const nodeRef = S.nodes.get(id);
+
+    if (!nodeRef.expandedCiters) {
+      nodeRef.expandedCiters = true;
+      const citers = await getCitedBy(nodeRef);
+      nodeRef.citerPage = 1;
+      citers.forEach(c => {
+        const cId = addNode(c, nodeRef.depth + 1);
+        addEdge(cId, id, c.via);
+      });
+    }
+
+    linkKnownReferences();
+    renderGraph(hadNodes);
+    annotateGraph();
+    setTimeout(() => selectNode(id), 80);
+  } finally { hideLoad(); }
+}
+
+async function expandCiters(id) {
+  const nd = S.nodes.get(id);
+  if (!nd || nd.expandedCiters) return;
+  showLoad('Fetching citing works…');
+  try {
+    await enrichOA(nd);
+    const citers = await getCitedBy(nd);
+    nd.expandedCiters = true;
+    const before = S.nodes.size;
+    citers.forEach(c => {
+      const cId = addNode(c, nd.depth + 1);
+      addEdge(cId, id, c.via);
+    });
+    nd.citerPage = 1;
+    linkKnownReferences();
+    toast(`Added ${S.nodes.size - before} citing works`);
+    renderGraph(true);
+    annotateGraph();
+    setTimeout(() => selectNode(id), 80);
+  } finally { hideLoad(); }
+}
+
+async function expandRefs(id) {
+  const nd = S.nodes.get(id);
+  if (!nd || nd.expandedRefs) return;
+  showLoad('Tracing cited ancestry (references)…');
+  try {
+    await enrichOA(nd);
+    const refs = await getReferences(nd);
+    nd.expandedRefs = true;
+    const before = S.nodes.size;
+    refs.forEach(r => {
+      const rId = addNode(r, nd.depth + 1);
+      addEdge(id, rId, r.via);
+    });
+    linkKnownReferences();
+    toast(`Added ${S.nodes.size - before} referenced works`);
+    renderGraph(true);
+    annotateGraph();
+    setTimeout(() => selectNode(id), 80);
+  } finally { hideLoad(); }
+}
+
+async function moreCiters(id) {
+  const nd = S.nodes.get(id);
+  if (!nd?.openAlexId) return;
+  showLoad('Fetching more citing works…');
+  try {
+    const page = (nd.citerPage || 0) + 1;
+    const citers = await getCitedBy(nd, page);
+    if (!citers.length && !STATUS.get('OpenAlex')?.ok) return toast('OpenAlex: ' + STATUS.get('OpenAlex').msg);
+    nd.citerPage = page;
+    const before = S.nodes.size;
+    citers.forEach(c => addEdge(addNode(c, nd.depth + 1), id, c.via));
+    linkKnownReferences();
+    toast(`Added ${S.nodes.size - before} citing works`);
+    renderGraph(true); annotateGraph();
+    setTimeout(() => selectNode(id), 80);
+  } finally { hideLoad(); }
+}
+
+// ── PINNING ──────────────────────────────────────────────
+// A pinned node keeps its position (d3 fx/fy); dragging it moves the pin.
+function togglePin(id) {
+  const n = S.nodes.get(id);
+  if (!n || !Number.isFinite(n.x)) return;
+  n.pinned = !n.pinned;
+  n.fx = n.pinned ? n.x : null;
+  n.fy = n.pinned ? n.y : null;
+  if (!n.pinned) S.sim?.alpha(0.3).restart();
+  decoratePins();
+  if (S.selId === id) showDetail(n);
+}
+
+function unpinAll() {
+  S.nodes.forEach(n => { n.pinned = false; n.fx = null; n.fy = null; });
+  S.sim?.alpha(0.3).restart();
+  decoratePins();
+  if (S.selId && S.nodes.has(S.selId)) showDetail(S.nodes.get(S.selId));
+}
+
+function decoratePins() {
+  if (S.g) S.g.selectAll('.node').each(function(d) {
+    const g = d3.select(this);
+    g.select('.pin-mark').remove();
+    if (!d.pinned) return;
+    const o = getRadius(d) * 0.72;
+    g.append('rect').attr('class', 'pin-mark').attr('x', o - 4).attr('y', -o - 4).attr('width', 8).attr('height', 8);
+  });
+  document.getElementById('st-unpin').classList.toggle('on', [...S.nodes.values()].some(n => n.pinned));
+}
+
+// ── DELETION ─────────────────────────────────────────────
+const UNDO = [];
+const neighborsOf = id => new Set(S.edges.flatMap(e => e.source === id ? [e.target] : e.target === id ? [e.source] : []));
+
+function refreshAfterEdit() {
+  S.maxDepth = Math.max(0, ...[...S.nodes.values()].map(n => n.depth));
+  if (!S.nodes.size && S.sim) S.sim.stop();
+  renderGraph(true);
+  updateSelectionStyles();
+  document.getElementById('st-undo').classList.toggle('on', UNDO.length > 0);
+}
+
+function deleteNodes(id, withNeighbors) {
+  const nd = S.nodes.get(id);
+  if (!nd) return;
+  const ids = new Set([id, ...(withNeighbors ? neighborsOf(id) : [])]);
+  if (withNeighbors) {
+    const root = S.rootId !== id && ids.has(S.rootId) ? ' This includes your root paper.' : '';
+    if (!confirm(`Delete "${nd.title.slice(0, 60)}" and ${ids.size - 1} directly connected work(s)?${root}`)) return;
+  }
+  const edges = S.edges.filter(e => ids.has(e.source) || ids.has(e.target));
+  const record = {
+    nodes: [...ids].map(i => S.nodes.get(i)), edges, rootId: S.rootId,
+    selected: [...ids].filter(i => S.exportSet.has(i)),
+    paths: [...S.plottedEdges].filter(k => edges.some(e => `${e.source}->${e.target}` === k)),
+    flags: [],
+  };
+  // Survivors that lose a neighbor may fetch that direction again.
+  edges.forEach(e => {
+    const lostCiter = ids.has(e.source) && !ids.has(e.target);
+    const lostRef = ids.has(e.target) && !ids.has(e.source);
+    if (!lostCiter && !lostRef) return;
+    const n = S.nodes.get(lostCiter ? e.target : e.source);
+    record.flags.push([n.id, { expandedCiters: n.expandedCiters, expandedRefs: n.expandedRefs, citerPage: n.citerPage }]);
+    if (lostCiter) { n.expandedCiters = false; n.citerPage = 0; } else n.expandedRefs = false;
+  });
+  UNDO.push(record);
+  ids.forEach(i => { S.nodes.delete(i); S.exportSet.delete(i); });
+  S.edges = S.edges.filter(e => !edges.includes(e));
+  record.paths.forEach(k => S.plottedEdges.delete(k));
+  if (ids.has(S.pathStart)) cancelPathMode();
+  if (ids.has(S.rootId)) S.rootId = [...S.nodes.values()].sort((a, b) => a.depth - b.depth)[0]?.id || null;
+  closeDetail(); hideTip();
+  refreshAfterEdit();
+  toast(`Deleted ${ids.size} work(s)`);
+}
+
+function undoDelete() {
+  const r = UNDO.pop();
+  if (!r) return;
+  const alias = new Map(); // a work may have been fetched again since deletion
+  r.nodes.forEach(n => {
+    const existing = findExistingNode(n);
+    if (existing) alias.set(n.id, existing.id); else S.nodes.set(n.id, n);
+  });
+  const at = id => alias.get(id) || id;
+  r.edges.forEach(e => {
+    if (S.nodes.has(at(e.source)) && S.nodes.has(at(e.target))) addEdge(at(e.source), at(e.target), e.via);
+  });
+  r.flags.reverse().forEach(([id, f]) => { if (S.nodes.has(id)) Object.assign(S.nodes.get(id), f); });
+  r.selected.forEach(i => S.exportSet.add(at(i)));
+  r.paths.forEach(k => S.plottedEdges.add(k));
+  if (S.nodes.has(r.rootId)) S.rootId = r.rootId;
+  refreshAfterEdit();
+  if (S.selId && S.nodes.has(S.selId)) selectNode(S.selId);
+  toast(`Restored ${r.nodes.length} work(s)`);
+}
+
+// ── DETAIL PANEL ─────────────────────────────────────────
+
+function selectNode(id) {
+  S.selId = id;
+  const nd = S.nodes.get(id);
+  if (nd) showDetail(nd);
+  S.g.selectAll('.node').classed('selected', d => d.id === id);
+}
+
+function closeDetail() {
+  document.getElementById('detail').classList.remove('open');
+  S.selId = null;
+  if (S.g) S.g.selectAll('.node').classed('selected', false);
+}
+
+function showDetail(nd) {
+  const doi = nd.doi ? `<a href="https://doi.org/${encodeURI(nd.doi)}" target="_blank">${esc(nd.doi)}</a>` : '—';
+  const jstor = nd.jstorUrl ? `<a href="${encodeURI(nd.jstorUrl)}" target="_blank">${esc(nd.jstorUrl)}</a>` : '';
+  const arxiv = nd.arxivId ? `<a href="https://arxiv.org/abs/${encodeURI(nd.arxivId)}" target="_blank">arXiv:${esc(nd.arxivId)}</a>` : '';
+  const openUrl = nd.oaUrl || nd.jstorUrl || nd.hcUrl || nd.recordUrl || (nd.doi ? `https://doi.org/${nd.doi}` : null);
+  const tagsHtml = (nd.tags || []).length
+    ? `<div class="d-field"><div class="d-lbl">Topics / Tags</div><div class="d-tags">${nd.tags.map(t => `<span class="d-tag">${esc(t)}</span>`).join('')}</div></div>`
+    : '';
+  const inSet = S.exportSet.has(nd.id);
+  const showToRoot = S.rootId && S.rootId !== nd.id && S.nodes.has(S.rootId);
+
+  document.getElementById('d-body').innerHTML = `
+    <div class="d-title">${esc(nd.title)}</div>
+    <div>${flagBadge(nd)}${inZotero(nd) ? '<span class="held">In Zotero</span>' : ''}</div>
+    ${(nd.notices || []).filter(x => x.doi).map(x => `<div class="d-val"><a href="https://doi.org/${encodeURI(x.doi)}" target="_blank">${x.label}: read notice</a></div>`).join('')}
+    ${nd.authors ? `<div class="d-field"><div class="d-lbl">Authors</div><div class="d-val">${esc(nd.authors)}</div></div>` : ''}
+    <div class="d-field"><div class="d-lbl">Year · Type</div><div class="d-val">${nd.year || '—'}${nd.docType ? ` · ${esc(nd.docType)}` : ''}</div></div>
+    ${nd.venue ? `<div class="d-field"><div class="d-lbl">Venue / Repository</div><div class="d-val">${esc(nd.venue)}</div></div>` : ''}
+    <div class="d-field"><div class="d-lbl">Times Cited</div><div class="d-val">${lacksCiteData(nd) ? 'No citation data from this source' : (nd.citationCount || 0).toLocaleString()}</div></div>
+    ${nd.ocNote ? `<div class="set-hint">${esc(nd.ocNote)}</div>` : ''}
+    <div class="d-field"><div class="d-lbl">DOI</div><div class="d-val">${doi}</div></div>
+    ${jstor ? `<div class="d-field"><div class="d-lbl">JSTOR</div><div class="d-val">${jstor}</div></div>` : ''}
+    ${arxiv ? `<div class="d-field"><div class="d-lbl">arXiv</div><div class="d-val">${arxiv}</div></div>` : ''}
+    <div class="d-field"><div class="d-lbl">Sources</div><div class="d-val">${esc((nd.sources || [nd.source]).join(', '))}</div></div>
+    ${tagsHtml}
+    ${nd.abstract ? `<div class="d-field"><div class="d-lbl">Abstract</div><div class="d-val" style="opacity:.8;font-size:11px">${esc(nd.abstract.slice(0, 480))}${nd.abstract.length > 480 ? '…' : ''}</div></div>` : ''}
+    <div class="d-acts">
+      <button class="btn ${inSet ? 'active' : ''}" id="d-tog-sel">
+        ${inSet ? '✓ Selected for Export' : '+ Add to Export Selection'}
+      </button>
+      <div class="d-acts-row">
+        <button class="btn" id="d-plot-from">⌖ Plot Path…</button>
+        ${showToRoot ? `<button class="btn" id="d-plot-root">⌖ Path to Root</button>` : ''}
+      </div>
+      <button class="btn btn-p" id="d-exp-citers" ${nd.expandedCiters ? 'disabled' : ''}>
+        ${nd.expandedCiters ? '✓ Citing Works Fetched' : '↳ Fetch Citing Works (Descendants)'}
+      </button>
+      ${nd.openAlexId ? `<div class="d-acts-row">
+        <select id="d-sort" class="set-input" title="Order of citing works">
+          <option value="cited_by_count:desc">Most cited first</option>
+          <option value="publication_date:desc">Newest first</option>
+        </select>
+        ${nd.citerPage && nd.citerPage * CFG.MAX_CITERS < nd.citerTotal ? `<button class="btn" id="d-more">Load more (${nd.citerTotal.toLocaleString()} total)</button>` : ''}
+      </div>` : ''}
+      <button class="btn" id="d-exp-refs" ${nd.expandedRefs ? 'disabled' : ''}>
+        ${nd.expandedRefs ? '✓ References Fetched' : '↰ Fetch References (Ancestry)'}
+      </button>
+      <div class="d-acts-row">
+        <button class="btn" id="d-exp-card">↓ Note Card (.md)</button>
+        <button class="btn" id="d-exp-bib">↓ BibTeX (.bib)</button>
+      </div>
+      ${openUrl ? `<button class="btn" id="d-open-url">↗ Open Full Text / Record</button>` : ''}
+      <button class="btn ${nd.pinned ? 'active' : ''}" id="d-pin">${nd.pinned ? '■ Pinned (click to release)' : '□ Pin in Place'}</button>
+      <button class="btn danger" id="d-del">✕ Delete This Work</button>
+      ${neighborsOf(nd.id).size ? `<button class="btn danger" id="d-del-near">✕ Delete With Neighbors (${neighborsOf(nd.id).size + 1} works)</button>` : ''}
+    </div>`;
+
+  document.getElementById('d-tog-sel').onclick = () => toggleExportNode(nd.id);
+  document.getElementById('d-pin').onclick = () => togglePin(nd.id);
+  document.getElementById('d-del').onclick = () => deleteNodes(nd.id, false);
+  const near = document.getElementById('d-del-near');
+  if (near) near.onclick = () => deleteNodes(nd.id, true);
+  document.getElementById('d-plot-from').onclick = () => startPathMode(nd.id);
+  if (showToRoot) document.getElementById('d-plot-root').onclick = () => plotPathBetween(nd.id, S.rootId);
+  document.getElementById('d-exp-citers').onclick = () => expandCiters(nd.id);
+  document.getElementById('d-exp-refs').onclick = () => expandRefs(nd.id);
+  const sortSel = document.getElementById('d-sort');
+  if (sortSel) {
+    sortSel.value = nd.citerSort || 'cited_by_count:desc';
+    sortSel.onchange = () => {
+      nd.citerSort = sortSel.value;
+      // A new order restarts paging; works already in the graph stay.
+      if (nd.expandedCiters) { nd.expandedCiters = false; nd.citerPage = 0; showDetail(nd); }
+    };
+  }
+  const more = document.getElementById('d-more');
+  if (more) more.onclick = () => moreCiters(nd.id);
+  document.getElementById('d-exp-card').onclick = () => exportSingleCard(nd.id);
+  document.getElementById('d-exp-bib').onclick = () => exportSingleBibtex(nd.id);
+  if (openUrl) document.getElementById('d-open-url').onclick = () => window.open(openUrl, '_blank');
+
+  document.getElementById('detail').classList.add('open');
+}
+
+// ── NOTE CARD, BIBTEX & EXPORT ENGINE ────────────────────
+
+function sanitizeTag(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9/_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function extractSurname(authorStr) {
+  const s = String(authorStr || '').trim();
+  if (!s) return 'Anon';
+  const target = s.includes(',') ? s.split(',')[0].trim() : s;
+  const tok = target.split(/\s+/).pop() || '';
+  return tok.replace(/[^a-zA-Z0-9-]/g, '') || 'Anon';
+}
+
+function buildCitekeys(nodesList) {
+  const map = new Map();
+  const counts = new Map();
+
+  for (const node of nodesList) {
+    const firstAuthor = (node.authorsList && node.authorsList[0]) || (node.authors || '').split(',')[0];
+    const surname = extractSurname(firstAuthor);
+    const year = node.year || 'nd';
+    const base = `@${surname}-${year}`;
+
+    const n = (counts.get(base) || 0) + 1;
+    counts.set(base, n);
+    const suffix = n === 1 ? '' : String.fromCharCode(95 + n);
+    map.set(node.id, `${base}${suffix}`);
+  }
+  return map;
+}
+
+function bibEsc(s) {
+  return String(s || '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/([{}])/g, '\\$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatBibtex(node, citekey, opts = {}) {
+  const { bibliometric = false, extraTags = [], citekeys = null, scopeIds = null } = opts;
+  const key = citekey.replace(/^@/, '');
+  const t = (node.docType || '').toLowerCase();
+  const entryType = (t.includes('proceedings') || t.includes('conference')) ? 'inproceedings'
+    : (t.includes('book-chapter') || t.includes('chapter') || t.includes('section')) ? 'incollection'
+    : (t.includes('book') || t.includes('monograph')) ? 'book'
+    : (t.includes('dissertation') || t.includes('thesis')) ? 'phdthesis'
+    : (t.includes('report') || t.includes('techreport')) ? 'techreport'
+    : (t.includes('preprint') || t.includes('posted-content') || t.includes('working')) ? 'unpublished'
+    : 'article';
+
+  const authors = (node.authorsList?.length ? node.authorsList.join(' and ') : node.authors) || 'Unknown';
+  const venueField = (entryType === 'inproceedings' || entryType === 'incollection') ? 'booktitle'
+    : entryType === 'book' ? 'publisher'
+    : entryType === 'phdthesis' ? 'school'
+    : entryType === 'techreport' ? 'institution'
+    : 'journal';
+
+  const urlVal = node.oaUrl || node.jstorUrl || node.hcUrl || (node.doi ? `https://doi.org/${node.doi}` : null);
+  const kw = Array.from(new Set([...(node.tags || []), ...extraTags].map(s => String(s || '').trim()).filter(Boolean)));
+
+  const rows = [
+    `@${entryType}{${key},`,
+    `  author = {${bibEsc(authors)}},`,
+    `  title = {{${bibEsc(node.title || 'Untitled')}}},`,
+    node.year ? `  year = {${node.year}},` : null,
+    node.venue ? `  ${venueField} = {${bibEsc(node.venue)}},` : null,
+    (node.publisher && venueField !== 'publisher') ? `  publisher = {${bibEsc(node.publisher)}},` : null,
+    node.volume ? `  volume = {${bibEsc(node.volume)}},` : null,
+    node.issue ? `  number = {${bibEsc(node.issue)}},` : null,
+    node.pages ? `  pages = {${bibEsc(String(node.pages).replace(/–|-/g, '--'))}},` : null,
+    node.doi ? `  doi = {${bibEsc(node.doi)}},` : null,
+    node.arxivId ? `  eprint = {${bibEsc(node.arxivId)}},\n  archiveprefix = {arXiv},` : null,
+    urlVal ? `  url = {${bibEsc(urlVal)}},` : null,
+    node.language ? `  language = {${bibEsc(node.language)}},` : null,
+  ];
+
+  if (bibliometric) {
+    if (kw.length) rows.push(`  keywords = {${bibEsc(kw.join(', '))}},`);
+    if (node.abstract) rows.push(`  abstract = {${bibEsc(node.abstract)}},`);
+
+    const allowed = scopeIds || new Set(S.nodes.keys());
+    const inGraphRefs = [];
+    const inGraphCiters = [];
+    for (const e of S.edges) {
+      const src = e.source.id || e.source;
+      const tgt = e.target.id || e.target;
+      if (!allowed.has(src) || !allowed.has(tgt)) continue;
+      if (src === node.id && citekeys?.has(tgt)) inGraphRefs.push(citekeys.get(tgt).replace(/^@/, ''));
+      if (tgt === node.id && citekeys?.has(src)) inGraphCiters.push(citekeys.get(src).replace(/^@/, ''));
+    }
+
+    const refList = node.referencedDOIs?.length
+      ? node.referencedDOIs.slice(0, 40)
+      : (inGraphRefs.length ? inGraphRefs : []);
+    if (refList.length) rows.push(`  cited-references = {${bibEsc(refList.join('; '))}},`);
+
+    const noteParts = [
+      `Times cited: ${node.citationCount || 0}`,
+      `Graph depth: ${node.depth}`,
+      `Sources: ${(node.sources || [node.source]).join(', ')}`,
+    ];
+    if (flagText(node)) noteParts.unshift(`NOTICE: ${flagText(node)}`);
+    if (inGraphRefs.length) noteParts.push(`In-graph references: ${inGraphRefs.join(', ')}`);
+    if (inGraphCiters.length) noteParts.push(`Cited by in graph: ${inGraphCiters.join(', ')}`);
+    rows.push(`  note = {${bibEsc(noteParts.join(' | '))}},`);
+  }
+
+  if (!bibliometric && flagText(node)) rows.push(`  note = {NOTICE: ${bibEsc(flagText(node))}},`);
+  const cleanRows = rows.filter(Boolean);
+  cleanRows.push('}');
+  return cleanRows.join('\n');
+}
+
+function formatChicago(node) {
+  const list = node.authorsList || [];
+  let authStr = 'Anonymous';
+  if (list.length === 1) authStr = list[0];
+  else if (list.length === 2) authStr = `${list[0]} and ${list[1]}`;
+  else if (list.length > 2) authStr = `${list[0]} et al.`;
+
+  const yr = node.year || 'n.d.';
+  const title = node.title || 'Untitled';
+  const isBook = /book|monograph|thesis|dissertation/i.test(node.docType || '');
+  const titlePart = isBook ? `*${title}*.` : `"${title}."`;
+  let venuePart = node.venue ? (isBook ? `${node.venue}` : `*${node.venue}*`) : '';
+  if (node.volume) venuePart += ` ${node.volume}`;
+  if (node.issue) venuePart += ` (${node.issue})`;
+  if (node.pages) venuePart += `: ${node.pages}`;
+  if (venuePart) venuePart += '.';
+  const loc = node.doi ? ` https://doi.org/${node.doi}.`
+    : ((node.oaUrl || node.jstorUrl || node.hcUrl) ? ` ${node.oaUrl || node.jstorUrl || node.hcUrl}.` : '');
+
+  return `${authStr}. ${yr}. ${titlePart}${venuePart ? ' ' + venuePart : ''}${loc}`.replace(/\s+/g, ' ').trim();
+}
+
+function renderNoteCard(node, citekeys, extraTags = [], scopeIds = null) {
+  const citekey = citekeys.get(node.id) || '@Anon-nd';
+  const today = new Date().toISOString().slice(0, 10);
+
+  const nodeTagList = (node.tags || []).map(sanitizeTag).filter(Boolean);
+  const tagSet = new Set([...nodeTagList, ...extraTags.map(sanitizeTag).filter(Boolean)]);
+  if (tagSet.size === 0) tagSet.add('citation');
+  const tagsYaml = `[${Array.from(tagSet).join(', ')}]`;
+
+  const allowed = scopeIds || new Set(S.nodes.keys());
+  const references = [];
+  const citedBy = [];
+
+  for (const e of S.edges) {
+    const src = e.source.id || e.source;
+    const tgt = e.target.id || e.target;
+    if (!allowed.has(src) || !allowed.has(tgt)) continue;
+    if (src === node.id && citekeys.has(tgt)) {
+      const t = S.nodes.get(tgt);
+      references.push(`- [[${citekeys.get(tgt)}]] — *${t?.title || ''}* (${t?.year || 'n.d.'})`);
+    }
+    if (tgt === node.id && citekeys.has(src)) {
+      const s = S.nodes.get(src);
+      citedBy.push(`- [[${citekeys.get(src)}]] — *${s?.title || ''}* (${s?.year || 'n.d.'})`);
+    }
+  }
+
+  const sharedTopicLinks = [];
+  if (nodeTagList.length) {
+    for (const other of S.nodes.values()) {
+      if (other.id === node.id || !allowed.has(other.id)) continue;
+      const otherTags = (other.tags || []).map(sanitizeTag);
+      const overlap = nodeTagList.filter(t => otherTags.includes(t));
+      if (overlap.length) {
+        sharedTopicLinks.push(`- [[${citekeys.get(other.id)}]] — *${other.title}* *(shared: ${overlap.slice(0, 2).join(', ')})*`);
+      }
+      if (sharedTopicLinks.length >= 6) break;
+    }
+  }
+
+  const totalDeg = references.length + citedBy.length;
+  const role = node.depth === 0 ? 'Seed / Root Work'
+    : totalDeg >= 3 ? 'Network Bridge / Hub'
+    : references.length > 0 && citedBy.length === 0 ? 'Foundational / Referenced Source'
+    : 'Citing Work';
+
+  const bibLines = [
+    flagText(node) ? `> [!warning] ${flagText(node)}` : null,
+    flagText(node) ? '' : null,
+    `> [!info]- Bibliographic & Access Data`,
+    `> - **Citekey:** \`${citekey}\``,
+    node.docType ? `> - **Type:** ${node.docType}` : null,
+    `> - **Authors:** ${node.authors || 'Unknown'}`,
+    `> - **Published:** ${node.year || 'n.d.'}${node.pubDate ? ` (${node.pubDate})` : ''}`,
+    node.venue ? `> - **Venue / Repository:** ${node.venue}${node.volume ? `, Vol. ${node.volume}` : ''}${node.issue ? ` (${node.issue})` : ''}${node.pages ? `, pp. ${node.pages}` : ''}` : null,
+    node.publisher ? `> - **Publisher:** ${node.publisher}` : null,
+    node.language ? `> - **Language:** ${node.language}` : null,
+    `> - **Global Citations:** ${(node.citationCount || 0).toLocaleString()} · **Graph Depth:** ${node.depth} · **Role:** ${role}`,
+    node.doi ? `> - **DOI:** https://doi.org/${node.doi}` : null,
+    node.jstorUrl ? `> - **JSTOR:** ${node.jstorUrl}` : null,
+    node.arxivId ? `> - **arXiv:** https://arxiv.org/abs/${node.arxivId}` : null,
+    (node.oaUrl || node.hcUrl) ? `> - **Full Text / OA:** ${node.oaUrl || node.hcUrl}` : null,
+    node.openAlexId ? `> - **OpenAlex:** https://openalex.org/${node.openAlexId}` : null,
+    `> - **Sources:** ${(node.sources || [node.source]).join(', ')}`,
+  ].filter(l => l === '' || l);
+
+  const bibtexIndented = formatBibtex(node, citekey).split('\n').map(l => `> ${l}`).join('\n');
+
+  const lines = [
+    '---',
+    `title: "${citekey}"`,
+    `date: ${today}`,
+    `tags: ${tagsYaml}`,
+    '---',
+    '',
+    `# ${node.title || '(Untitled)'}`,
+    '',
+    ...bibLines,
+    '',
+    '> [!quote]- Formatted Citations (Chicago & BibTeX)',
+    `> **Chicago:** ${formatChicago(node)}`,
+    '>',
+    '> ```bibtex',
+    bibtexIndented,
+    '> ```',
+    '',
+  ];
+
+  if (node.abstract) {
+    lines.push('## Abstract', '', node.abstract, '');
+  }
+
+  lines.push(
+    '## Citation Network',
+    '',
+    `- **Exported Graph Connections:** ${references.length} references · ${citedBy.length} cited by`,
+    ''
+  );
+
+  if (references.length) lines.push('### Cites (Ancestry / References)', ...references, '');
+  if (citedBy.length) lines.push('### Cited By (Descendants)', ...citedBy, '');
+  if (sharedTopicLinks.length) lines.push('### Related by Topic', ...sharedTopicLinks, '');
+
+  lines.push(
+    '## Reading & Synthesis Notes',
+    '',
+    '- [ ] Read full text & verify primary evidence',
+    '- [ ] Extract atomic claims / link to research questions',
+    '',
+    '### Thesis & Core Argument',
+    '- ',
+    '',
+    '### Primary Sources, Archive, or Evidence',
+    '- ',
+    '',
+    '### Methodology & Theoretical Frame',
+    '- ',
+    '',
+    '### Key Quotes & Page References',
+    '> "" (p. )',
+    '',
+    '### Critique & Connections',
+    '- ',
+    ''
+  );
+
+  return { filename: `${citekey}.md`, content: lines.join('\n') };
+}
+
+function getScopedExportData() {
+  const useSelected = S.exportScope === 'selected' && S.exportSet.size > 0;
+  const nodes = useSelected
+    ? Array.from(S.exportSet).map(id => S.nodes.get(id)).filter(Boolean)
+    : Array.from(S.nodes.values());
+  const scopeIds = new Set(nodes.map(n => n.id));
+  const edges = S.edges.filter(e => scopeIds.has(e.source) && scopeIds.has(e.target));
+  return { nodes, edges, scopeIds, useSelected };
+}
+
+function getExtraTags() {
+  return document.getElementById('exp-tags').value
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function openExportModal() {
+  S.exportScope = S.exportSet.size > 0 ? 'selected' : 'all';
+  refreshExportModal();
+  toggleModal('export-modal', true);
+}
+
+function refreshExportModal() {
+  const selBtn = document.getElementById('scope-sel-btn');
+  const allBtn = document.getElementById('scope-all-btn');
+  selBtn.textContent = `Selected / Path (${S.exportSet.size})`;
+  allBtn.textContent = `Entire Graph (${S.nodes.size})`;
+  selBtn.disabled = S.exportSet.size === 0;
+
+  if (S.exportSet.size === 0) S.exportScope = 'all';
+  selBtn.classList.toggle('active', S.exportScope === 'selected');
+  allBtn.classList.toggle('active', S.exportScope === 'all');
+
+  document.getElementById('prev-card-btn').classList.toggle('active', S.previewMode === 'card');
+  document.getElementById('prev-bib-btn').classList.toggle('active', S.previewMode === 'bib');
+
+  updateExportPreview();
+}
+
+function updateExportPreview() {
+  const { nodes, scopeIds } = getScopedExportData();
+  if (nodes.length === 0) {
+    document.getElementById('exp-preview').textContent = '';
+    return;
+  }
+  const citekeys = buildCitekeys(nodes);
+  const firstNode = (S.exportScope === 'all' && S.nodes.get(S.rootId)) || nodes[0];
+  const extra = getExtraTags();
+  const txt = S.previewMode === 'bib'
+    ? formatBibtex(firstNode, citekeys.get(firstNode.id), { bibliometric: true, extraTags: extra, citekeys, scopeIds })
+    : renderNoteCard(firstNode, citekeys, extra, scopeIds).content;
+
+  document.getElementById('exp-preview').textContent = txt.slice(0, 950) + (txt.length > 950 ? '\n…' : '');
+}
+
+function exportSingleCard(id) {
+  const node = S.nodes.get(id);
+  if (!node) return;
+  const allNodes = Array.from(S.nodes.values());
+  const citekeys = buildCitekeys(allNodes);
+  const card = renderNoteCard(node, citekeys, getExtraTags());
+  dlBlob(card.filename, new Blob([card.content], { type: 'text/markdown;charset=utf-8;' }));
+  toast(`Exported ${card.filename}`);
+}
+
+function exportSingleBibtex(id) {
+  const node = S.nodes.get(id);
+  if (!node) return;
+  const allNodes = Array.from(S.nodes.values());
+  const citekeys = buildCitekeys(allNodes);
+  const citekey = citekeys.get(id);
+  const bib = formatBibtex(node, citekey, { bibliometric: true, extraTags: getExtraTags(), citekeys });
+  const fname = `${citekey.replace(/^@/, '')}.bib`;
+  dlBlob(fname, new Blob([bib + '\n'], { type: 'application/x-bibtex;charset=utf-8;' }));
+  toast(`Exported ${fname}`);
+}
+
+function exportBibtexAll() {
+  const { nodes, edges, scopeIds, useSelected } = getScopedExportData();
+  if (nodes.length === 0) return;
+  const citekeys = buildCitekeys(nodes);
+  const extra = getExtraTags();
+  const today = new Date().toISOString().slice(0, 10);
+  const header = [
+    `% Wyrm Bibliometric BibTeX Export (${today})`,
+    `% Scope: ${useSelected ? 'Selected / Plotted Path' : 'Entire Graph'} | Entries: ${nodes.length} | Edges: ${edges.length}`,
+    '',
+  ].join('\n');
+
+  const body = nodes.map(n =>
+    formatBibtex(n, citekeys.get(n.id), { bibliometric: true, extraTags: extra, citekeys, scopeIds })
+  ).join('\n\n');
+
+  const fname = useSelected ? 'wyrm_path.bib' : 'wyrm_bibliography.bib';
+  dlBlob(fname, new Blob([header + body + '\n'], { type: 'application/x-bibtex;charset=utf-8;' }));
+  toast(`Exported ${nodes.length} bibliometric BibTeX entries (.bib)`);
+}
+
+function exportNoteCardsZip() {
+  const { nodes, scopeIds, useSelected } = getScopedExportData();
+  if (nodes.length === 0) return;
+  const citekeys = buildCitekeys(nodes);
+  const extra = getExtraTags();
+  const files = nodes.map(n => renderNoteCard(n, citekeys, extra, scopeIds));
+  const fname = useSelected ? 'wyrm_path_cards.zip' : 'wyrm_note_cards.zip';
+  dlBlob(fname, buildZip(files));
+  toast(`Exported ${files.length} Obsidian note cards (.zip)`);
+}
+
+function exportCombinedMarkdown() {
+  const { nodes, scopeIds, useSelected } = getScopedExportData();
+  if (nodes.length === 0) return;
+  const citekeys = buildCitekeys(nodes);
+  const extra = getExtraTags();
+  const combined = nodes
+    .map(n => renderNoteCard(n, citekeys, extra, scopeIds).content)
+    .join('\n\n========================================\n\n');
+  const fname = useSelected ? 'wyrm_path_cards.md' : 'wyrm_note_cards.md';
+  dlBlob(fname, new Blob([combined], { type: 'text/markdown;charset=utf-8;' }));
+  toast(`Exported ${nodes.length} combined note cards (.md)`);
+}
+
+function exportCSVs() {
+  const { nodes, edges, useSelected } = getScopedExportData();
+  if (nodes.length === 0) return;
+  const quote = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const nodeHeader = 'id,title,authors,year,doi,jstorUrl,docType,citationCount,depth,source,venue,tags,notices\n';
+  const nodeRows = nodes.map(n => [
+    n.id, n.title, n.authors, n.year, n.doi, n.jstorUrl, n.docType, n.citationCount || 0, n.depth,
+    (n.sources || [n.source]).join(';'), n.venue, (n.tags || []).join(';'), flagText(n)
+  ].map(quote).join(',')).join('\n');
+
+  const prefix = useSelected ? 'wyrm_path' : 'wyrm';
+  dlBlob(`${prefix}_nodes.csv`, new Blob([nodeHeader + nodeRows], { type: 'text/csv;charset=utf-8;' }));
+
+  setTimeout(() => {
+    const edgeHeader = 'source,target,reported_by\n';
+    const edgeRows = edges.map(e => [e.source.id || e.source, e.target.id || e.target, (e.via || []).join(';')].map(quote).join(',')).join('\n');
+    dlBlob(`${prefix}_edges.csv`, new Blob([edgeHeader + edgeRows], { type: 'text/csv;charset=utf-8;' }));
+  }, 250);
+  toast(`Exported ${nodes.length} nodes & ${edges.length} edges CSVs`);
+}
+
+// ── ZERO-DEPENDENCY STORE ZIP BUILDER ────────────────────
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(files) {
+  const encUtf8 = new TextEncoder();
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = encUtf8.encode(f.filename);
+    const dataBytes = encUtf8.encode(f.content);
+    const crc = crc32(dataBytes);
+
+    const lh = new ArrayBuffer(30 + nameBytes.length);
+    const lv = new DataView(lh);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x5421, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, dataBytes.length, true);
+    lv.setUint32(22, dataBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    new Uint8Array(lh, 30).set(nameBytes);
+
+    const ch = new ArrayBuffer(46 + nameBytes.length);
+    const cv = new DataView(ch);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x5421, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, dataBytes.length, true);
+    cv.setUint32(24, dataBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    new Uint8Array(ch, 46).set(nameBytes);
+
+    locals.push(new Uint8Array(lh), dataBytes);
+    centrals.push(new Uint8Array(ch));
+    offset += lh.byteLength + dataBytes.length;
+  }
+
+  const cdSize = centrals.reduce((sum, arr) => sum + arr.length, 0);
+  const eocd = new ArrayBuffer(22);
+  const ev = new DataView(eocd);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...locals, ...centrals, new Uint8Array(eocd)], { type: 'application/zip' });
+}
+
+function dlBlob(filename, blob) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ── SOURCE STATUS & KEYS ─────────────────────────────────
+const STATUS = new Map();
+const val = id => (document.getElementById(id)?.value || '').trim();
+
+function errText(e) {
+  const m = String(e?.message || e);
+  if (m === '429') return 'rate or budget limit (429)';
+  if (m === '401' || m === '403') return `access refused (${m}) — check key, if one is used`;
+  if (/^\d{3}$/.test(m)) return `HTTP ${m}`;
+  return 'unreachable (network or CORS)';
+}
+
+function renderStatus() {
+  const el = document.getElementById('src-status');
+  const failed = [...STATUS.values()].some(v => !v.ok);
+  el.innerHTML = [...STATUS].map(([k, v]) =>
+    `<span class="st-chip ${v.ok ? '' : 'bad'}" title="${esc(v.msg)}">${esc(k)} ${v.ok ? v.n : '✕'}</span>`).join('')
+    + (failed ? `<div class="st-note">${[...STATUS].filter(([, v]) => !v.ok).map(([k, v]) => `${esc(k)}: ${esc(v.msg)}`).join('<br>')}</div>` : '');
+}
+
+// Runs one source request; records the outcome instead of silently returning nothing.
+async function tracked(label, fn) {
+  try {
+    const out = await fn();
+    STATUS.set(label, { ok: true, n: out.length, msg: `${out.length} records` });
+    return out;
+  } catch (e) {
+    STATUS.set(label, { ok: false, n: 0, msg: errText(e) });
+    return [];
+  } finally { renderStatus(); }
+}
+
+const SETTINGS_IDS = ['oa-key', 's2-key', 'oc-token', 'proxy-url', 'zt-key', 'zt-group'];
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('wyrm_settings') || 'null');
+    if (!saved) return;
+    SETTINGS_IDS.forEach(id => { if (id in saved) document.getElementById(id).value = saved[id]; });
+    document.getElementById('remember').checked = true;
+  } catch {}
+}
+function saveSettings() {
+  try {
+    if (document.getElementById('remember').checked)
+      localStorage.setItem('wyrm_settings', JSON.stringify(Object.fromEntries(SETTINGS_IDS.map(id => [id, val(id)]))));
+    else localStorage.removeItem('wyrm_settings');
+  } catch {}
+}
+
+const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+const shortOA = id => String(id || '').replace('https://openalex.org/', '');
+
+// Batch lookup in OpenAlex by 'openalex' or 'doi'.
+async function oaBatch(field, ids) {
+  const clean = ids.filter(x => x && !/[|,]/.test(x));
+  const out = [];
+  for (const part of chunk(clean, 50)) {
+    const d = await jfetch(`${CFG.OA}/works?filter=${field}:${enc(part.join('|'))}&per-page=50`);
+    out.push(...(d.results || []).map(normalOA));
+  }
+  return out;
+}
+
+// ── ADDITIONAL SOURCES ───────────────────────────────────
+async function searchOL(q) {
+  const d = await jfetch(`${CFG.OL}/search.json?q=${enc(q)}&limit=8&fields=key,title,author_name,first_publish_year,publisher,subject,language`);
+  return (d.docs || []).map(b => {
+    const authorsList = (b.author_name || []).slice(0, 8);
+    return {
+      id: 'ol:' + b.key, title: stripMarkup(b.title) || '(Untitled)',
+      authorsList, authors: authorsList.join(', '),
+      year: b.first_publish_year || null, citationCount: 0,
+      source: 'openlibrary', sources: ['openlibrary'],
+      publisher: (b.publisher || [])[0] || null, docType: 'book',
+      recordUrl: `${CFG.OL}${b.key}`, tags: (b.subject || []).slice(0, 4),
+    };
+  });
+}
+
+async function searchDC(q) {
+  const d = await jfetch(`${CFG.DC}/dois?query=${enc(q)}&page%5Bsize%5D=8`);
+  return (d.data || []).map(({ attributes: a }) => {
+    const authorsList = (a.creators || []).slice(0, 8)
+      .map(c => (c.givenName || c.familyName) ? [c.givenName, c.familyName].filter(Boolean).join(' ') : c.name).filter(Boolean);
+    const doi = cleanDoi(a.doi);
+    const pub = typeof a.publisher === 'string' ? a.publisher : a.publisher?.name;
+    return {
+      id: 'dc:' + doi, doi, title: stripMarkup(a.titles?.[0]?.title) || '(Untitled)',
+      authorsList, authors: authorsList.join(', '),
+      year: Number(a.publicationYear) || null, citationCount: a.citationCount || 0,
+      source: 'datacite', sources: ['datacite'],
+      venue: pub || null, publisher: pub || null,
+      docType: (a.types?.resourceTypeGeneral || 'other').toLowerCase(),
+      recordUrl: a.url || null,
+      abstract: stripMarkup(a.descriptions?.find(x => x.descriptionType === 'Abstract')?.description) || null,
+      tags: (a.subjects || []).slice(0, 4).map(s => s.subject).filter(Boolean),
+    };
+  });
+}
+
+// OpenCitations Index: returns edges as identifier strings; DOIs are resolved via OpenAlex.
+async function openCitations(node, direction) {
+  if (!node.doi) return [];
+  const token = val('oc-token');
+  const r = await fetch(`${CFG.OC}/${direction}/doi:${encodeURI(node.doi)}`,
+    { headers: token ? { authorization: token } : {} });
+  if (!r.ok) throw new Error(r.status);
+  const rows = await r.json();
+  const field = direction === 'citations' ? 'citing' : 'cited';
+  const dois = [...new Set(rows.map(x => (String(x[field] || '').match(/(?:^|\s)doi:(\S+)/) || [])[1])
+    .filter(Boolean).map(d => d.toLowerCase()))];
+  const found = await oaBatch('doi', dois.slice(0, CFG.OC_MAX));
+  if (rows.length > found.length)
+    node.ocNote = `OpenCitations lists ${rows.length} ${direction}; ${found.length} resolved (limit ${CFG.OC_MAX}, DOI required).`;
+  return found.map(w => ({ ...w, sources: ['opencitations', 'openalex'], via: ['OpenCitations'] }));
+}
+
+const NO_CITE_DATA = ['openlibrary', 'datacite', 'hcommons', 'arxiv', 'zotero'];
+const lacksCiteData = n => !n.citationCount && (n.sources || [n.source]).every(s => NO_CITE_DATA.includes(s));
+
+// ── RETRACTION & CORRECTION NOTICES ──────────────────────
+const FLAG_TYPES = {
+  retraction: 'Retracted', withdrawal: 'Withdrawn', removal: 'Removed',
+  partial_retraction: 'Partially retracted', expression_of_concern: 'Expression of concern',
+  correction: 'Corrected', corrigendum: 'Corrected', erratum: 'Corrected',
+};
+const SEVERE = ['Retracted', 'Withdrawn', 'Removed', 'Partially retracted', 'Expression of concern'];
+const NOTICE_CACHE = new Map(); // doi -> [{label, doi}]
+
+const noticeLabels = n => {
+  const labels = (n.notices || []).map(x => x.label);
+  if (n.retracted && !labels.includes('Retracted')) labels.unshift('Retracted');
+  return [...new Set(labels)];
+};
+const isSevere = n => noticeLabels(n).some(l => SEVERE.includes(l));
+const flagText = n => noticeLabels(n).join('; ');
+const flagBadge = n => noticeLabels(n).map(l => `<span class="flag ${SEVERE.includes(l) ? 'severe' : ''}">⚠ ${l}</span>`).join('');
+
+// Crossref 'updated-by' (publisher and Retraction Watch notices).
+async function checkNotices(items) {
+  const need = [...new Set(items.map(n => n.doi).filter(d => d && !/,/.test(d) && !NOTICE_CACHE.has(d)))];
+  let failed = false;
+  for (const part of chunk(need, 20)) {
+    try {
+      const filter = part.map(d => 'doi:' + encodeURIComponent(d)).join(',');
+      const j = await jfetch(`${CFG.CR}/works?filter=${filter}&rows=${part.length}&mailto=${CFG.MAIL}`);
+      part.forEach(d => NOTICE_CACHE.set(d, []));
+      for (const w of j.message?.items || []) {
+        NOTICE_CACHE.set(cleanDoi(w.DOI), (w['updated-by'] || [])
+          .map(u => ({ label: FLAG_TYPES[String(u.type).replace(/-/g, '_').toLowerCase()], doi: cleanDoi(u.DOI) }))
+          .filter(u => u.label));
+      }
+    } catch { failed = true; }
+  }
+  items.forEach(n => { if (n.doi && NOTICE_CACHE.has(n.doi)) n.notices = NOTICE_CACHE.get(n.doi); });
+  return !failed;
+}
+
+async function annotateGraph() {
+  const ok = await checkNotices([...S.nodes.values()]);
+  if (!ok) toast('Retraction check incomplete: Crossref did not respond');
+  decorateNodes();
+  if (S.selId && S.nodes.has(S.selId)) showDetail(S.nodes.get(S.selId));
+}
+
+function decorateNodes() {
+  if (!S.g) return;
+  S.g.selectAll('.node').each(function(d) {
+    const g = d3.select(this);
+    g.select('.flag-ring').remove(); g.select('.flag-mark').remove();
+    const n = S.nodes.get(d.id) || d;
+    if (!noticeLabels(n).length) return;
+    const severe = isSevere(n);
+    g.append('circle').attr('class', 'flag-ring' + (severe ? ' severe' : '')).attr('r', getRadius(d) + 2);
+    g.append('text').attr('class', 'flag-mark').attr('dy', 4).text(severe ? '✕' : '!');
+  });
+}
+
+// ── MISSING WORKS & SIMILARITY LINKS ─────────────────────
+const refKeys = n => n.referencedOA?.length ? n.referencedOA.map(r => 'oa|' + r)
+  : (n.referencedDOIs || []).map(d => 'doi|' + d);
+
+// Fill in reference lists for nodes that arrived from sources without them.
+async function ensureReferences() {
+  const need = [...S.nodes.values()].filter(n => n.doi && !n.referencedOA?.length && !n.refsChecked);
+  if (!need.length) return;
+  const found = await oaBatch('doi', need.map(n => n.doi));
+  const byDoi = new Map(found.map(w => [w.doi, w]));
+  need.forEach(n => {
+    n.refsChecked = true;
+    const w = byDoi.get(n.doi);
+    if (w) mergeNodeData(n, w);
+  });
+  linkKnownReferences();
+}
+
+function countMissing() {
+  const haveOA = new Set(), haveDoi = new Set();
+  S.nodes.forEach(n => { if (n.openAlexId) haveOA.add(n.openAlexId); if (n.doi) haveDoi.add(n.doi); });
+  const counts = new Map();
+  S.nodes.forEach(n => new Set(refKeys(n)).forEach(k => {
+    const [type, id] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+    if (type === 'oa' ? haveOA.has(id) : haveDoi.has(id)) return;
+    if (!counts.has(k)) counts.set(k, []);
+    counts.get(k).push(n.id);
+  }));
+  return [...counts].filter(([, by]) => by.length >= 2).sort((a, b) => b[1].length - a[1].length);
+}
+
+let _missing = [];
+async function findMissing() {
+  if (S.nodes.size < 2) return toast('Build a graph first');
+  showLoad('Counting works the graph cites but does not contain…');
+  try {
+    await ensureReferences();
+    const top = countMissing().slice(0, 40);
+    const ofType = t => top.filter(([k]) => k.startsWith(t + '|')).map(([k]) => k.slice(t.length + 1));
+    const works = [...await oaBatch('openalex', ofType('oa')), ...await oaBatch('doi', ofType('doi'))];
+    const map = new Map();
+    for (const [k, by] of top) {
+      const w = works.find(x => k === 'oa|' + x.openAlexId || k === 'doi|' + x.doi);
+      if (!w || findExistingNode(w)) continue;
+      const prev = map.get(w.id);
+      const citers = [...new Set([...(prev?.by || []), ...by])];
+      map.set(w.id, { work: w, by: citers });
+    }
+    _missing = [...map.values()].sort((a, b) => b.by.length - a.by.length).slice(0, 25);
+    await checkNotices(_missing.map(m => m.work));
+    const withRefs = [...S.nodes.values()].filter(n => refKeys(n).length).length;
+    renderMissing(withRefs);
+  } catch (e) {
+    toast('Missing-work scan failed: ' + errText(e));
+  } finally { hideLoad(); }
+}
+
+function renderMissing(withRefs) {
+  document.getElementById('miss-note').textContent =
+    `Reference lists available for ${withRefs} of ${S.nodes.size} works. Listed: works cited by 2 or more of them.`;
+  const list = document.getElementById('miss-list');
+  list.innerHTML = _missing.length ? _missing.map((m, i) => `
+    <div class="m-row">
+      <div class="m-n">${m.by.length}×</div>
+      <div class="m-body"><div class="r-title">${esc(m.work.title)}</div>
+        <div class="r-meta">${esc(m.work.authors)} · ${m.work.year || '?'} ${flagBadge(m.work)}</div></div>
+      <button class="r-btn add" data-m="${i}">+ Add</button>
+    </div>`).join('') : '<p class="set-hint">No work meets the threshold. Fetching more references may change this.</p>';
+  list.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    const m = _missing[Number(b.dataset.m)];
+    const depth = Math.min(...m.by.map(id => S.nodes.get(id)?.depth ?? 0)) + 1;
+    const id = addNode(m.work, depth);
+    m.by.filter(src => S.nodes.has(src)).forEach(src => addEdge(src, id, 'OpenAlex'));
+    linkKnownReferences(); renderGraph(true);
+    b.disabled = true; b.textContent = '✓ Added';
+  });
+  toggleModal('missing-modal', true);
+}
+
+// Pairs sharing >=3 references, or cited together by >=2 works in the graph.
+// Overlay only: not part of S.edges, so paths and exports are unaffected.
+function similarityLinks() {
+  const nodes = [...S.nodes.values()];
+  const refs = new Map(nodes.map(n => [n.id, new Set(refKeys(n))]));
+  const citers = new Map(nodes.map(n => [n.id, new Set()]));
+  S.edges.forEach(e => citers.get(e.target)?.add(e.source));
+  const shared = (a, b) => { let c = 0; a.forEach(x => { if (b.has(x)) c++; }); return c; };
+  const out = [];
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = nodes[i].id, b = nodes[j].id;
+    const coup = shared(refs.get(a), refs.get(b)), co = shared(citers.get(a), citers.get(b));
+    if (coup >= 3 || co >= 2) out.push({ a, b, coup, co, w: coup / 3 + co / 2 });
+  }
+  return out.sort((x, y) => y.w - x.w).slice(0, 60);
+}
+
+async function toggleSimilarity() {
+  S.showSim = !S.showSim;
+  document.getElementById('sim-btn').classList.toggle('active', S.showSim);
+  if (S.showSim && S.nodes.size) {
+    try { await ensureReferences(); } catch { toast('Some reference lists could not be loaded'); }
+  }
+  renderGraph(true);
+  if (S.showSim) toast(`${similarityLinks().length} shared-reference / co-citation links (dashed)`);
+}
+
+// ── ZOTERO (Web API) ─────────────────────────────────────
+const Z = { dois: new Set(), titles: new Set(), loaded: false, base: null };
+const inZotero = n => Z.loaded && ((n.doi && Z.dois.has(n.doi)) || Z.titles.has(normTitle(n.title)));
+
+async function zFetch(path, opts = {}) {
+  const key = val('zt-key');
+  if (!key) throw new Error('Enter a Zotero API key in Settings');
+  const r = await fetch(CFG.ZT + path, { ...opts, headers: { 'Zotero-API-Key': key, 'Zotero-API-Version': '3', ...(opts.headers || {}) } });
+  if (!r.ok) throw new Error(r.status === 403 ? 'Zotero refused access (403): check key permissions' : `Zotero HTTP ${r.status}`);
+  return r.json();
+}
+
+async function zAll(path, cap = 5000) {
+  const out = [];
+  for (let start = 0; start < cap; start += 100) {
+    const page = await zFetch(`${path}${path.includes('?') ? '&' : '?'}limit=100&start=${start}`);
+    out.push(...page);
+    if (page.length < 100) return out;
+  }
+  toast(`Zotero list truncated at ${cap} entries`);
+  return out;
+}
+
+const zDoi = d => cleanDoi(d.DOI || (String(d.extra || '').match(/^DOI:\s*(\S+)/im) || [])[1]);
+const zMsg = t => { document.getElementById('zt-msg').textContent = t; };
+
+async function zConnect() {
+  zMsg('Connecting…');
+  try {
+    const group = val('zt-group');
+    if (group) Z.base = `/groups/${encodeURIComponent(group)}`;
+    else Z.base = `/users/${(await zFetch('/keys/current')).userID}`;
+    const [cols, items] = [await zAll(`${Z.base}/collections`), await zAll(`${Z.base}/items/top`)];
+    Z.dois = new Set(items.map(i => zDoi(i.data)).filter(Boolean));
+    Z.titles = new Set(items.map(i => normTitle(i.data.title)).filter(Boolean));
+    Z.loaded = true;
+    document.getElementById('zt-col').innerHTML = '<option value="">(no collection)</option>' +
+      cols.map(c => `<option value="${esc(c.key)}">${esc(c.data.name)}</option>`).join('');
+    zMsg(`Connected: ${items.length} items, ${cols.length} collections. Held works are now marked.`);
+    if (_results.length) showResults(_results);
+    if (S.selId && S.nodes.has(S.selId)) showDetail(S.nodes.get(S.selId));
+  } catch (e) { Z.loaded = false; zMsg(e.message); }
+}
+
+function fromZotero(d) {
+  const authorsList = (d.creators || []).filter(c => c.creatorType === 'author' || c.creatorType === 'editor')
+    .slice(0, 8).map(c => c.name || [c.firstName, c.lastName].filter(Boolean).join(' ')).filter(Boolean);
+  return {
+    id: 'zt:' + d.key, title: stripMarkup(d.title) || '(Untitled)', doi: zDoi(d),
+    authorsList, authors: authorsList.join(', '),
+    year: Number((String(d.date || '').match(/\d{4}/) || [])[0]) || null,
+    citationCount: 0, source: 'zotero', sources: ['zotero'],
+    venue: d.publicationTitle || null, publisher: d.publisher || null,
+    docType: d.itemType, recordUrl: d.url || null, abstract: d.abstractNote || null,
+    tags: (d.tags || []).slice(0, 4).map(t => t.tag),
+  };
+}
+
+async function zImport() {
+  const col = val('zt-col');
+  if (!Z.loaded || !col) return zMsg('Connect and choose a collection first.');
+  showLoad('Importing Zotero collection…');
+  try {
+    const all = (await zAll(`${Z.base}/collections/${col}/items/top`))
+      .map(i => i.data).filter(d => d.title && d.itemType !== 'note' && d.itemType !== 'attachment');
+    const seeds = all.slice(0, 100).map(fromZotero);
+    let resolved = 0;
+    try {
+      const found = new Map((await oaBatch('doi', seeds.map(s => s.doi).filter(Boolean))).map(w => [w.doi, w]));
+      seeds.forEach(s => { const w = found.get(s.doi); if (w) { mergeNodeData(s, w); resolved++; } });
+    } catch { toast('OpenAlex unavailable: imported without citation data'); }
+    seeds.forEach(s => { const id = addNode(s, 0); if (!S.rootId) S.rootId = id; });
+    linkKnownReferences(); renderGraph(false); annotateGraph();
+    zMsg(`Imported ${seeds.length} of ${all.length} items; ${resolved} matched in OpenAlex by DOI.`);
+    toggleModal('zotero-modal', false);
+    setTimeout(fitGraph, 1500);
+  } catch (e) { zMsg(e.message); } finally { hideLoad(); }
+}
+
+function toZotero(n, collection, extraTags) {
+  const t = (n.docType || '').toLowerCase();
+  const itemType = /chapter|section/.test(t) ? 'bookSection' : /book|monograph/.test(t) ? 'book'
+    : /preprint|posted-content/.test(t) ? 'preprint' : /dataset/.test(t) ? 'dataset'
+    : /dissertation|thesis/.test(t) ? 'thesis' : /article|journal|review/.test(t) ? 'journalArticle' : 'document';
+  const item = {
+    itemType, title: n.title,
+    creators: (n.authorsList || []).map(name => {
+      const parts = name.trim().split(/\s+/);
+      return parts.length > 1 ? { creatorType: 'author', firstName: parts.slice(0, -1).join(' '), lastName: parts.at(-1) }
+        : { creatorType: 'author', name };
+    }),
+    date: n.pubDate || (n.year ? String(n.year) : ''),
+    url: n.recordUrl || n.oaUrl || n.hcUrl || n.jstorUrl || '',
+    abstractNote: n.abstract || '',
+    tags: [...new Set([...(n.tags || []), ...extraTags])].map(tag => ({ tag })),
+    collections: collection ? [collection] : [],
+  };
+  const extra = [];
+  if (n.doi) {
+    if (['journalArticle', 'preprint', 'dataset'].includes(itemType)) item.DOI = n.doi;
+    else extra.push(`DOI: ${n.doi}`);
+  }
+  if (noticeLabels(n).length) extra.push(`Notice: ${flagText(n)}`);
+  if (extra.length) item.extra = extra.join('\n');
+  if (itemType === 'journalArticle') Object.assign(item, { publicationTitle: n.venue || '', volume: n.volume || '', issue: n.issue || '', pages: n.pages || '' });
+  return item;
+}
+
+async function zExport() {
+  if (!Z.loaded) return zMsg('Connect first.');
+  const useSel = S.exportSet.size > 0;
+  const nodes = useSel ? [...S.exportSet].map(id => S.nodes.get(id)).filter(Boolean) : [...S.nodes.values()];
+  const fresh = nodes.filter(n => !inZotero(n));
+  if (!fresh.length) return zMsg('Nothing new to send: all are already in the library.');
+  const col = val('zt-col');
+  if (!confirm(`Create ${fresh.length} items in your Zotero library${col ? ' (chosen collection)' : ''}?`)) return;
+  zMsg('Sending…');
+  let done = 0, failed = 0, firstErr = '';
+  try {
+    for (const part of chunk(fresh, 50)) {
+      const res = await zFetch(`${Z.base}/items`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(part.map(n => toZotero(n, col, getExtraTags()))),
+      });
+      Object.keys(res.success || {}).forEach(i => {
+        const n = part[Number(i)];
+        if (n.doi) Z.dois.add(n.doi);
+        Z.titles.add(normTitle(n.title)); done++;
+      });
+      const bad = Object.values(res.failed || {});
+      failed += bad.length; firstErr = firstErr || bad[0]?.message || '';
+    }
+    zMsg(`Created ${done} items; skipped ${nodes.length - fresh.length} already held; ${failed} failed.${firstErr ? ' First error: ' + firstErr : ''}`);
+  } catch (e) { zMsg(`${e.message} (${done} items created before the error)`); }
+}
+
+// ── UTILS & INIT ─────────────────────────────────────────
+
+function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function enc(s) { return encodeURIComponent(s); }
+function showLoad(msg) { document.getElementById('ltxt').textContent = msg; document.getElementById('loading').classList.add('on'); }
+function hideLoad() { document.getElementById('loading').classList.remove('on'); }
+function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 2600); }
+
+function toggleModal(id, force) {
+  const el = document.getElementById(id);
+  const isOpen = el.classList.contains('open');
+  document.querySelectorAll('.modal').forEach(m => m.classList.remove('open'));
+  const open = force !== undefined ? force : !isOpen;
+  if (open) el.classList.add('open');
+}
+
+function updateStats() {
+  document.getElementById('st-n').textContent = S.nodes.size;
+  document.getElementById('st-e').textContent = S.edges.length;
+  document.getElementById('st-d').textContent = S.maxDepth;
+  document.getElementById('dl-btn').disabled = S.nodes.size === 0;
+}
+
+function init() {
+  initTheme();
+  loadSettings();
+  [...SETTINGS_IDS, 'remember'].forEach(id => document.getElementById(id).addEventListener('change', saveSettings));
+  document.getElementById('miss-btn').onclick = findMissing;
+  document.getElementById('sim-btn').onclick = toggleSimilarity;
+  document.getElementById('zt-btn').onclick = () => toggleModal('zotero-modal');
+  document.getElementById('zt-connect').onclick = zConnect;
+  ['zt-key', 'zt-group'].forEach(id => document.getElementById(id).addEventListener('input', () => {
+    Z.loaded = false; zMsg('');
+    document.getElementById('zt-col').innerHTML = '<option value="">(no collection)</option>';
+  }));
+  document.getElementById('zt-import').onclick = zImport;
+  document.getElementById('zt-export').onclick = zExport;
+
+  S.svg = d3.select('#gsvg');
+  S.zoom = d3.zoom().scaleExtent([0.1, 4]).on('zoom', e => S.g.attr('transform', e.transform));
+  S.svg.call(S.zoom).on('click', () => {
+    if (S.pathStart) cancelPathMode();
+    closeDetail();
+  });
+
+  const defs = S.svg.append('defs');
+  defs.append('marker')
+    .attr('id', 'arr').attr('viewBox', '0 -5 10 10')
+    .attr('refX', 5).attr('orient', 'auto')
+    .attr('markerWidth', 5).attr('markerHeight', 5)
+    .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', 'var(--link-stroke)');
+
+  defs.append('marker')
+    .attr('id', 'arr-hi').attr('viewBox', '0 -5 10 10')
+    .attr('refX', 5).attr('orient', 'auto')
+    .attr('markerWidth', 6).attr('markerHeight', 6)
+    .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', 'var(--amber-hi)');
+
+  S.g = S.svg.append('g');
+
+  document.getElementById('s-btn').onclick = doSearch;
+  document.getElementById('s-in').onkeydown = e => { if (e.key === 'Enter') doSearch(); };
+  document.getElementById('sel-mode-btn').onclick = () => toggleSelectMode();
+  document.getElementById('theme-btn').onclick = toggleTheme;
+  document.getElementById('mode-cancel').onclick = () => {
+    if (S.pathStart) cancelPathMode();
+    else toggleSelectMode(false);
+  };
+  document.getElementById('st-clr').onclick = clearExportSelection;
+  document.getElementById('st-undo').onclick = undoDelete;
+  document.getElementById('st-unpin').onclick = unpinAll;
+  document.getElementById('set-btn').onclick = () => toggleModal('settings-modal');
+  document.getElementById('dl-btn').onclick = openExportModal;
+  document.getElementById('scope-sel-btn').onclick = () => { S.exportScope = 'selected'; refreshExportModal(); };
+  document.getElementById('scope-all-btn').onclick = () => { S.exportScope = 'all'; refreshExportModal(); };
+  document.getElementById('prev-card-btn').onclick = () => { S.previewMode = 'card'; refreshExportModal(); };
+  document.getElementById('prev-bib-btn').onclick = () => { S.previewMode = 'bib'; refreshExportModal(); };
+  document.getElementById('exp-tags').oninput = updateExportPreview;
+  document.getElementById('exp-zip-btn').onclick = exportNoteCardsZip;
+  document.getElementById('exp-bib-btn').onclick = exportBibtexAll;
+  document.getElementById('exp-md-btn').onclick = exportCombinedMarkdown;
+  document.getElementById('exp-csv-btn').onclick = exportCSVs;
+  document.getElementById('rst-btn').onclick = () => location.reload();
+  document.getElementById('d-close').onclick = closeDetail;
+  document.getElementById('z-in').onclick = () => S.svg.transition().call(S.zoom.scaleBy, 1.5);
+  document.getElementById('z-out').onclick = () => S.svg.transition().call(S.zoom.scaleBy, 0.7);
+  document.getElementById('z-fit').onclick = fitGraph;
+  document.getElementById('leg-btn').onclick = () => document.getElementById('legend').classList.toggle('on');
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (S.pathStart) cancelPathMode();
+      else if (S.selectMode) toggleSelectMode(false);
+    }
+  });
+}
+
+function showTip(e, d) {
+  const tip = document.getElementById('tip');
+  tip.innerHTML = `<strong style="font-family:var(--font-d)">${esc(d.title)}</strong><br>${d.year || ''}${d.citationCount ? ` · ${d.citationCount.toLocaleString()} cit.` : ''}`;
+  tip.classList.add('on');
+  moveTip(e);
+}
+function moveTip(e) {
+  const tip = document.getElementById('tip');
+  tip.style.left = (e.clientX + 15) + 'px';
+  tip.style.top = (e.clientY + 15) + 'px';
+}
+function hideTip() { document.getElementById('tip').classList.remove('on'); }
+
+init();
+</script>
+</body>
+</html>
